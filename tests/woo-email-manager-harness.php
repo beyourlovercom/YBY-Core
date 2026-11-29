@@ -10,15 +10,8 @@ function is_wp_error($o){return $o instanceof WP_Error;}
 class WP_Error{function __construct(public $code,public $message,public $data){}}
 function get_option($k,$d=null){return $GLOBALS['opts'][$k]??$d;}
 function update_option($k,$v){$GLOBALS['opts'][$k]=$v;$GLOBALS['writes']++;}
-class WC_Email_New_Order {
- public $id='new_order'; public $settings=[];
- function get_option_key(){return 'woocommerce_new_order_settings';}
- function init_settings(){$this->settings=get_option($this->get_option_key(),[]);}
- function get_form_fields(){return ['enabled'=>['type'=>'checkbox'],'subject'=>['type'=>'text'],'recipient'=>['type'=>'text'],'unknown'=>['type'=>'password']];}
- function get_option($k){return $this->settings[$k]??'';}
- function get_field_key($k){return 'field_'.$k;}
- function get_field_value($k,$schema,$post){return $k==='enabled'?(isset($post[$this->get_field_key($k)])?'yes':'no'):stripslashes($post[$this->get_field_key($k)]);}
-}
+define('WC_ABSPATH',__DIR__.'/fixtures/woo-email/');
+require WC_ABSPATH.'includes/emails/class-wc-email-new-order.php';
 class WC_Settings_Emails {function get_settings($s){return [['id'=>'woocommerce_email_base_color','type'=>'color','default'=>'#ffffff'],['id'=>'woocommerce_email_from_address','type'=>'email','default'=>'sender@example.test'],['id'=>'not_mail','type'=>'text','default'=>'never']];}}
 class YBY_Email_Template_Registry {function discover(){return [['source_id'=>'new_order','source_class'=>'WC_Email_New_Order','provider'=>'woocommerce','current_editor'=>'woocommerce']];}}
 class WooFixture {function mailer(){return $this;}function get_emails(){return [$GLOBALS['email']];}}

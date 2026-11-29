@@ -1,6 +1,6 @@
 <?php
 // Run only on a freshly installed disposable fixture, via wp eval-file.
-if (!defined('WP_CLI') || !WP_CLI || wp_get_environment_type() !== 'local' || home_url() !== 'https://fixture.example.test' || !defined('WC_VERSION') || WC_VERSION !== '11.2.1' || get_bloginfo('version') !== '7.1.3') { fwrite(STDERR, 'Disposable fixture required.' . PHP_EOL); exit(1); }
+if (!defined('WP_CLI') || !WP_CLI || wp_get_environment_type() !== 'local' || home_url() !== 'https://fixture.example.test/wp' || !defined('WC_VERSION') || WC_VERSION !== '11.2.1' || get_bloginfo('version') !== '7.1.3') { fwrite(STDERR, 'Disposable fixture required.' . PHP_EOL); exit(1); }
 if (count(wc_get_orders(['limit'=>1,'return'=>'ids'])) !== 0) { fwrite(STDERR, 'Fresh fixture required.' . PHP_EOL); exit(1); }
 if (getenv('YBY_WOO_EMAIL_ISOLATED_CAPTURE') !== 'yes' || !str_contains((string)ini_get('sendmail_path'),'mail-capture.sh')) { fwrite(STDERR, 'Local capture transport required.' . PHP_EOL); exit(1); }
 define('YBY_ERP_WOO_EMAIL_MANAGEMENT_ENABLED',true);

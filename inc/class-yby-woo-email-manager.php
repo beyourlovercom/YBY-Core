@@ -3,7 +3,7 @@
 if ( ! defined( 'ABSPATH' ) ) exit;
 
 final class YBY_Woo_Email_Manager {
-    private const NATIVE = array('new_order','cancelled_order','customer_cancelled_order','failed_order','customer_failed_order','customer_on_hold_order','customer_processing_order','customer_completed_order','customer_refunded_order','customer_invoice','customer_note','customer_reset_password','customer_new_account');
+    private const NATIVE = array('new_order','cancelled_order','customer_cancelled_order','failed_order','customer_failed_order','customer_on_hold_order','customer_processing_order','customer_completed_order','customer_refunded_order','customer_invoice','customer_note','customer_reset_password','customer_new_account','customer_verify_email','admin_payment_gateway_enabled','customer_pos_completed_order','customer_pos_refunded_order','customer_partially_refunded_order','customer_fulfillment_created','customer_fulfillment_updated','customer_fulfillment_deleted','customer_review_request','customer_order_withdrawal_requested','order_withdrawal_requested');
     private const GLOBAL_KEYS = array('woocommerce_email_from_name','woocommerce_email_from_address','woocommerce_email_reply_to_enabled','woocommerce_email_reply_to_name','woocommerce_email_reply_to_address','woocommerce_email_header_image','woocommerce_email_header_image_width','woocommerce_email_header_alignment','woocommerce_email_font_family','woocommerce_email_footer_text','woocommerce_email_base_color','woocommerce_email_background_color','woocommerce_email_body_background_color','woocommerce_email_text_color','woocommerce_email_footer_text_color');
     public static function writable() {
         return defined('YBY_ERP_WOO_EMAIL_MANAGEMENT_ENABLED') && true === YBY_ERP_WOO_EMAIL_MANAGEMENT_ENABLED;
@@ -12,7 +12,21 @@ final class YBY_Woo_Email_Manager {
         return new WP_Error($code,'Woo email operation rejected or requires review.',array('status'=>$status,'retryable'=>false));
     }
     public static function native($identity) {
-        return in_array($identity['source_id']??'',self::NATIVE,true) && 'woocommerce'===($identity['current_editor']??'') && 0===strpos($identity['source_class']??'','WC_Email_');
+        return in_array($identity['source_id']??'',self::NATIVE,true) && 'woocommerce'===($identity['current_editor']??'') && self::native_class($identity['source_class']??'');
+    }
+    private static function native_class($class) {
+        if (!is_string($class) || !class_exists($class,false)) return false;
+        // A matching ID or class name alone cannot authorize a third-party implementation.
+        if (!defined('WC_ABSPATH')) return false;
+        $verification='Automattic\\WooCommerce\\Internal\\CustomerEmailVerification\\Emails\\CustomerVerifyEmail';
+        if ($class===$verification) {
+            $expected=realpath(WC_ABSPATH.'src/Internal/CustomerEmailVerification/Emails/CustomerVerifyEmail.php');
+            return $expected && $expected===realpath((new ReflectionClass($class))->getFileName());
+        }
+        if(0!==strpos($class,'WC_Email_')) return false;
+        $root=realpath(WC_ABSPATH.'includes/emails');
+        $file=realpath((new ReflectionClass($class))->getFileName());
+        return $root && $file && 0===strpos($file,$root.DIRECTORY_SEPARATOR);
     }
     private static function find($id) {
         $items=YBY_Woo_Email_Settings_Snapshot::read();
@@ -132,7 +146,7 @@ final class YBY_Woo_Email_Manager {
             finally { remove_filter('pre_wp_mail',$block,PHP_INT_MAX); }
             if(!is_string($html)||''===trim($html)||strlen($html)>1000000||!is_string($subject)||preg_match('/[\r\n]/',$subject))return self::error('PROVIDER_UNAVAILABLE',503);
             if('preview'===$op)return array('html'=>$html,'subject'=>$subject,'sample'=>true);
-            // Claim once before send; uncertain sends are not retried. Bounded daily test volume.
+            // Claim once before send; uncertain sends are not retried. One test per UTC minute.
             $claim='yby_woo_test_'.hash('sha256',$idem);
             if(!add_option($claim,'attempted','',false))return self::error('CONFLICT',409);
             $rate='yby_woo_test_rate_'.gmdate('YmdHi');
