@@ -32,9 +32,13 @@ final class YBY_Connector_Affiliate_Welcome {
 		if ( preg_match( '/[{}]/', preg_replace( '/\{[^{}]+\}/', '', $body ) ) || array_diff( $tags[1], $allowed ) || array_diff( array( 'user_name', 'initial_password', 'coupon_code', 'referral_rate', 'referral_url', 'login_url' ), $tags[1] ) ) return false;
 		preg_match_all( '/<[^>]*>/', $body, $elements );
 		foreach ( $elements[0] as $element ) {
-			if ( preg_match( '/\{(?!login_url\}|referral_url\})/', $element ) ) return false;
+			if ( ! preg_match( '~^</?(?:div|p|strong|b|em|i|span|a|br|ul|ol|li)(?:\s|/?>)~i', $element ) || preg_match( '/\{(?!login_url\}|referral_url\})/', $element ) ) return false;
+			$rest = preg_replace( '~^</?[a-z]+|/?>$~i', '', $element );
+			$rest = preg_replace( '~\s+href="\{(?:login_url|referral_url)\}"~i', '', $rest );
+			$rest = preg_replace( '~\s+style="[a-zA-Z0-9#.,:; %\-]+"~i', '', $rest );
+			if ( '' !== trim( $rest ) ) return false;
 		}
-		return true;
+		return ! preg_match( '/[<>]/', preg_replace( '/<[^>]*>/', '', $body ) );
 	}
 
 	public static function tags( $tags ) {
@@ -94,7 +98,7 @@ final class YBY_Connector_Affiliate_Welcome {
 		if ( ! $queued && isset( $pending['mode'] ) ) return 'needs_review';
 		$key = 'yby_erp_welcome_dispatch_' . $id;
 		$state = get_option( $key, false );
-		if ( false !== $state ) return 'mail_accepted' === $state ? $state : 'needs_review';
+		if ( false !== $state && ! $queued ) return 'mail_accepted' === $state ? $state : 'needs_review';
 		if ( ! self::ready() || ! is_string( $password ) || '' === $password || (int) ( $pending['created_at'] ?? 0 ) < time() - ( $queued ? 14400 : 900 ) ) return 'needs_review';
 		$binding = YBY_Connector_Affiliate_Bindings::by_kol( $input['connection_key'], $input['erp_kol_id'] );
 		$cb = YBY_Connector_Coupon_Bindings::by_code( $input['normalized_code'] );
@@ -114,17 +118,20 @@ final class YBY_Connector_Affiliate_Welcome {
 		$subject = $queued ? $template['subject'] : (string) affiliate_wp()->settings->get( 'accepted_subject', '' );
 		if ( false === strpos( $body, '{initial_password}' ) || false === strpos( $body, '{coupon_code}' ) || false !== strpos( $subject, '{initial_password}' ) ) return 'needs_review';
 
+		if ( false !== $state ) return 'mail_accepted' === $state ? $state : 'needs_review';
+
 		// Unique option_name is an atomic claim; interrupted/ambiguous sends are never retried.
 		global $wpdb;
 		if ( 1 !== $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name,option_value,autoload) VALUES (%s,%s,'no')", $key, 'sending' ) ) ) return 'needs_review';
 		wp_cache_delete( $key, 'options' ); wp_cache_delete( 'notoptions', 'options' );
 		$accepted = false; $seen = null;
 		// Only the expected native message may pass during this scoped call. Respect an existing veto.
-		$match = static function ( $mail ) use ( $u, $password, $coupon ) {
+		$match = static function ( $mail ) use ( $u, $password, $coupon, $queued, $subject ) {
 			$to = (array) ( $mail['to'] ?? array() );
 			$body = (string) ( $mail['message'] ?? '' );
 			$headers = implode( "\n", (array) ( $mail['headers'] ?? array() ) );
 			return empty( $mail['attachments'] ) && ! preg_match( '/(?:^|[\r\n])\s*(?:cc|bcc)\s*:/i', $headers ) && count( $to ) === 1 && 0 === strcasecmp( trim( (string) reset( $to ) ), $u->user_email )
+				&& ( ! $queued || ( $subject === (string) ( $mail['subject'] ?? '' ) && ! preg_match( '/\{(?:user_name|initial_password|coupon_code|referral_rate|referral_url|login_url|name)\}/', $body ) ) )
 				&& false !== strpos( $body, esc_html( $password ) ) && false !== strpos( $body, esc_html( $coupon->get_code() ) );
 		};
 		$guard = static function ( $pre, $mail ) use ( $match, &$seen ) {

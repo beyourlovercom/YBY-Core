@@ -389,7 +389,7 @@ class YBY_Connector {
 		$fail = static function ( $code, $message, $status ) use ( $request, $request_id, $endpoint, $key ) {
 			return self::mutation_failure( $code, $message, $status, false, $request, $request_id, $endpoint, $key );
 		};
-		if ( ! YBY_Connector_Affiliate_Welcome::center_enabled() || ! YBY_Connector_Affiliate_Welcome::ready() || ! self::woocommerce_coupon_ready() || ! self::affiliate_provider_ready( 'status' ) ) return $fail( 'PROVIDER_UNAVAILABLE', 'Queued welcome is unavailable.', 503 );
+		if ( ! YBY_Connector_Affiliate_Welcome::center_enabled() || ! YBY_Connector_Affiliate_Welcome::ready() || ! filter_var( ini_get( 'zend.exception_ignore_args' ), FILTER_VALIDATE_BOOLEAN ) || ! self::woocommerce_coupon_ready() || ! self::affiliate_provider_ready( 'status' ) ) return $fail( 'PROVIDER_UNAVAILABLE', 'Queued welcome is unavailable.', 503 );
 		$body = self::json_params( $request );
 		$required = array( 'erp_kol_id', 'affiliate_id', 'coupon_id', 'coupon_code', 'recipient', 'initial_password', 'subject', 'body' );
 		if ( '' === $key || ! is_array( $body ) || count( $body ) !== count( $required ) || array_diff( $required, array_keys( $body ) ) ) return $fail( 'VALIDATION_FAILED', 'Invalid welcome request.', 400 );
@@ -1170,7 +1170,7 @@ class YBY_Connector {
 		$connection_key = self::request_header( $request, 'X-YBY-Connection-Key' );
 		if ( '' === $connection_key ) { $connection_key = $options['connection_key']; }
 		$operational = 'Ready' === self::status( $options ) && self::is_https();
-		return array( 'ok' => true, 'contract_version' => self::CONTRACT_VERSION, 'request_id' => self::request_id(), 'connection_key' => $connection_key, 'data' => array( 'site_url' => self::site_url(), 'andy_core_version' => defined( 'YBY_CORE_VERSION' ) ? YBY_CORE_VERSION : '1.5.3', 'connector_contract_version' => self::CONTRACT_VERSION, 'wp_version' => (string) get_bloginfo( 'version' ), 'woocommerce_active' => 'Ready' === $providers['woocommerce']['status'], 'woocommerce_version' => $providers['woocommerce']['version'] ? $providers['woocommerce']['version'] : null, 'affiliatewp_active' => 'Ready' === $providers['affiliatewp']['status'], 'affiliatewp_version' => $providers['affiliatewp']['version'] ? $providers['affiliatewp']['version'] : null, 'server_time' => gmdate( 'c' ), 'writable' => $operational, 'operational' => $operational ) );
+		return array( 'ok' => true, 'contract_version' => self::CONTRACT_VERSION, 'request_id' => self::request_id(), 'connection_key' => $connection_key, 'data' => array( 'site_url' => self::site_url(), 'andy_core_version' => defined( 'YBY_CORE_VERSION' ) ? YBY_CORE_VERSION : '1.5.3', 'connector_contract_version' => self::CONTRACT_VERSION, 'wp_version' => (string) get_bloginfo( 'version' ), 'woocommerce_active' => 'Ready' === $providers['woocommerce']['status'], 'woocommerce_version' => $providers['woocommerce']['version'] ? $providers['woocommerce']['version'] : null, 'affiliatewp_active' => 'Ready' === $providers['affiliatewp']['status'], 'affiliatewp_version' => $providers['affiliatewp']['version'] ? $providers['affiliatewp']['version'] : null, 'server_time' => gmdate( 'c' ), 'writable' => $operational, 'operational' => $operational, 'email_center_ready' => $operational && YBY_Connector_Affiliate_Welcome::center_enabled() && YBY_Connector_Affiliate_Welcome::ready() && filter_var( ini_get( 'zend.exception_ignore_args' ), FILTER_VALIDATE_BOOLEAN ) ) );
 	}
 
 	private static function error_response( $error, $request ) {
