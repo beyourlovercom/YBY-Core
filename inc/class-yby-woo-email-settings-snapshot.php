@@ -38,10 +38,14 @@ final class YBY_Woo_Email_Settings_Snapshot {
                 }
                 $fields[] = array( 'key' => $key, 'label' => sanitize_text_field( (string) ( $field['title'] ?? $key ) ), 'type' => $type, 'value' => (string) $value, 'options' => $options, 'description' => sanitize_text_field( (string) ( $field['description'] ?? '' ) ), 'editable' => false );
             }
+            if ( class_exists( 'YBY_Woo_Email_Manager' ) && YBY_Woo_Email_Manager::writable() && YBY_Woo_Email_Manager::native( $identity ) ) {
+                foreach ( $fields as &$field ) $field['editable'] = true;
+                unset( $field );
+            }
             $identity['fields'] = $fields;
             $identity['unsupported_fields'] = $unsupported;
             $identity['revision'] = hash( 'sha256', wp_json_encode( array( $id, $fields, $unsupported, $identity['current_editor'] ) ) );
-            $identity['settings_writable'] = false;
+            $identity['settings_writable'] = !empty($fields[0]['editable']);
             $items[] = $identity;
         }
         return $items;
@@ -49,6 +53,7 @@ final class YBY_Woo_Email_Settings_Snapshot {
 
     public static function read() {
         if ( ! function_exists( 'WC' ) || ! WC() || ! is_object( WC()->mailer() ) ) return new WP_Error( 'PROVIDER_UNAVAILABLE', 'Woo email registry unavailable.', array( 'status' => 503, 'retryable' => true ) );
+        require_once __DIR__ . '/class-yby-woo-email-manager.php';
         $registry = new YBY_Email_Template_Registry();
         return self::project( $registry->discover(), WC()->mailer()->get_emails() );
     }
