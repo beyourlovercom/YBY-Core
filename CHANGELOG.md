@@ -1,3 +1,8 @@
+## v2.3.6 - 2026-11-29 (WWW manual-install candidate)
+
+- Add signed native Woo email settings discovery, bounded field writes, global appearance, dummy preview and restricted test mail. No order trigger changes.
+- Native Woo 11.2.1 isolated validation; unknown extension editors remain read-only. No database version bump, no public release channel publication.
+
 ## v2.3.5 - 2026-11-29 (WWW manual-install candidate)
 
 - Add opt-in signed queued welcome delivery from ERP Email Center. No new mode activation by installation; preserve existing site behavior.

@@ -209,9 +209,10 @@ class YBY_Connector {
             YBY_Creator_Readonly_History::register_routes();
         }
 		register_rest_route( self::REST_NAMESPACE, '/health', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'dispatch_health' ), 'permission_callback' => '__return_true' ) );
-		foreach ( array( 'affiliates', 'coupons', 'referrals', 'payouts', 'subscribers', 'email-templates' ) as $resource ) {
+		foreach ( array( 'affiliates', 'coupons', 'referrals', 'payouts', 'subscribers', 'email-templates', 'woo-email-settings' ) as $resource ) {
 			register_rest_route( self::REST_NAMESPACE, '/snapshot/' . $resource, array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'dispatch_snapshot' ), 'permission_callback' => '__return_true' ) );
 		}
+		register_rest_route( self::REST_NAMESPACE, '/woo-email/manage', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'dispatch_woo_email_manage' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( self::REST_NAMESPACE, '/affiliates/welcome/send', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'dispatch_queued_welcome' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( self::REST_NAMESPACE, '/affiliates/provision', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'dispatch_affiliate_provision' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( self::REST_NAMESPACE, '/affiliates/check', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'dispatch_affiliate_check' ), 'permission_callback' => '__return_true' ) );
@@ -380,6 +381,20 @@ class YBY_Connector {
 	}
 
 	/** Narrow one-recipient, one-new-affiliate welcome operation. No arbitrary mail endpoint. */
+	public static function dispatch_woo_email_manage( $request ) {
+		$auth = self::authenticate( $request );
+		if ( is_wp_error( $auth ) ) return self::error_response( $auth, $request );
+		$id = self::request_id(); $key = self::request_header( $request, 'X-YBY-Idempotency-Key' );
+		$endpoint = '/woo-email/manage';
+		require_once __DIR__ . '/class-yby-woo-email-settings-snapshot.php';
+		require_once __DIR__ . '/class-yby-woo-email-manager.php';
+		try { $result = YBY_Woo_Email_Manager::run( self::json_params( $request ), $key ); }
+		catch ( Throwable $e ) { $result = new WP_Error( 'PROVIDER_UNAVAILABLE', 'Woo email operation requires review.', array( 'status'=>503 ) ); }
+		if ( is_wp_error( $result ) ) return self::mutation_failure( $result->get_error_code(), $result->get_error_message(), self::error_status( $result ), false, $request, $id, $endpoint, $key );
+		self::audit( $request, $id, $endpoint, $key, array(), 'OK', true, false );
+		return self::mutation_success( $result, $request, $id );
+	}
+
 	public static function dispatch_queued_welcome( $request ) {
 		$auth = self::authenticate( $request );
 		if ( is_wp_error( $auth ) ) return self::error_response( $auth, $request );
@@ -997,7 +1012,7 @@ class YBY_Connector {
 		if ( is_wp_error( $auth ) ) { return self::error_response( $auth, $request ); }
 		$route = is_object( $request ) && method_exists( $request, 'get_route' ) ? (string) $request->get_route() : '';
 		$resource = basename( trim( $route, '/' ) );
-		if ( ! in_array( $resource, array( 'affiliates', 'coupons', 'referrals', 'payouts', 'subscribers', 'email-templates' ), true ) ) {
+		if ( ! in_array( $resource, array( 'affiliates', 'coupons', 'referrals', 'payouts', 'subscribers', 'email-templates', 'woo-email-settings' ), true ) ) {
 			return self::error_response( new WP_Error( 'VALIDATION_FAILED', 'Snapshot resource is not supported.', array( 'status' => 400, 'retryable' => false ) ), $request );
 		}
 		$result = self::snapshot( $resource, $request );
@@ -1023,6 +1038,14 @@ class YBY_Connector {
 				: YBY_Subscriber_Snapshot::snapshot( $query );
 		}
 		if ( 'email-templates' === $resource ) { return self::email_template_snapshot( $query ); }
+		if ( 'woo-email-settings' === $resource ) {
+			if ( ! self::provider_available( 'woocommerce' ) ) return self::provider_unavailable();
+			require_once __DIR__ . '/class-yby-woo-email-settings-snapshot.php';
+			$items = YBY_Woo_Email_Settings_Snapshot::read();
+			if ( is_wp_error( $items ) ) return $items;
+			$page = array_slice( $items, $query['offset'], $query['limit'] + 1 );
+			return self::snapshot_result( $page, $query, count( $page ) > $query['limit'] );
+		}
 		return new WP_Error( 'VALIDATION_FAILED', 'Snapshot resource is not supported.', array( 'status' => 400, 'retryable' => false ) );
 	}
 
@@ -1265,6 +1288,8 @@ class YBY_Connector {
 	public static function endpoint_statuses() {
 		$connector_status = self::status();
 		$endpoints = array(
+			'woo_email_manage' => array( 'label' => 'Woo Email Management', 'method' => 'POST', 'path' => '/woo-email/manage', 'providers' => array( 'woocommerce' ) ),
+			'woo_email_settings_snapshot' => array( 'label' => 'Woo Email Settings', 'method' => 'GET', 'path' => '/snapshot/woo-email-settings', 'providers' => array( 'woocommerce' ) ),
 			'email_template_snapshot' => array( 'label' => 'Email OS Published Templates', 'method' => 'GET', 'path' => '/snapshot/email-templates', 'providers' => array( 'wordpress' ) ),
 			'subscriber_snapshot' => array( 'label' => '订阅用户快照', 'method' => 'GET', 'path' => '/snapshot/subscribers', 'providers' => array( 'wordpress' ) ),
 			'health'              => array( 'label' => '运行状态', 'method' => 'GET', 'path' => '/health', 'providers' => array() ),
@@ -1282,7 +1307,7 @@ class YBY_Connector {
 			'content_preview'       => array( 'label' => 'Content Preview', 'method' => 'POST', 'path' => '/content/preview', 'providers' => array( 'wordpress' ) ),
 			'content_publish'       => array( 'label' => 'Content Publish', 'method' => 'POST', 'path' => '/content/publish', 'providers' => array( 'wordpress' ) ),
 		);
-		$implemented = array( '/health', '/snapshot/affiliates', '/snapshot/coupons', '/snapshot/referrals', '/snapshot/payouts', '/snapshot/subscribers', '/snapshot/email-templates', '/affiliates/welcome/send', '/affiliates/provision', '/affiliates/{affiliate_id}/status', '/coupons/check', '/coupons/provision', '/payouts/complete', '/wordpress/users/{user_id}/password', '/content/preview', '/content/publish' );
+		$implemented = array( '/health', '/snapshot/affiliates', '/snapshot/coupons', '/snapshot/referrals', '/snapshot/payouts', '/snapshot/subscribers', '/snapshot/email-templates', '/snapshot/woo-email-settings', '/woo-email/manage', '/affiliates/welcome/send', '/affiliates/provision', '/affiliates/{affiliate_id}/status', '/coupons/check', '/coupons/provision', '/payouts/complete', '/wordpress/users/{user_id}/password', '/content/preview', '/content/publish' );
 		foreach ( $endpoints as &$endpoint ) {
 			if ( ! in_array( $endpoint['path'], $implemented, true ) ) {
 				$endpoint['status'] = 'Not Available'; $endpoint['available'] = false; unset( $endpoint['providers'] ); continue;

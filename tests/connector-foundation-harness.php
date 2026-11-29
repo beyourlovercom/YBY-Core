@@ -48,10 +48,10 @@ connector_assert( 'beyourlover.com' === $options[ YBY_Connector::OPTION ]['conne
 unset( $options[ YBY_Connector::OPTION ] );
 connector_assert( 'Provider Missing' === YBY_Connector::provider_statuses()['woocommerce']['status'] && 'Provider Missing' === YBY_Connector::provider_statuses()['affiliatewp']['status'], 'Absent providers must be detected gracefully.' );
 $endpoints = YBY_Connector::endpoint_statuses();
-connector_assert( 16 === count( $endpoints ), 'Connector must expose exactly sixteen contract endpoint rows.' );
+connector_assert( 18 === count( $endpoints ), 'Connector must expose exactly eighteen contract endpoint rows.' );
 $expected_routes = array(
-	'GET /health', 'GET /snapshot/affiliates', 'GET /snapshot/coupons', 'GET /snapshot/referrals', 'GET /snapshot/payouts', 'GET /snapshot/subscribers', 'GET /snapshot/email-templates',
-	'POST /affiliates/welcome/send', 'POST /affiliates/provision', 'POST /affiliates/{affiliate_id}/status', 'POST /coupons/check', 'POST /coupons/provision', 'POST /payouts/complete', 'POST /wordpress/users/{user_id}/password', 'POST /content/preview', 'POST /content/publish',
+	'GET /health', 'GET /snapshot/affiliates', 'GET /snapshot/coupons', 'GET /snapshot/referrals', 'GET /snapshot/payouts', 'GET /snapshot/subscribers', 'GET /snapshot/email-templates', 'GET /snapshot/woo-email-settings',
+	'POST /woo-email/manage', 'POST /affiliates/welcome/send', 'POST /affiliates/provision', 'POST /affiliates/{affiliate_id}/status', 'POST /coupons/check', 'POST /coupons/provision', 'POST /payouts/complete', 'POST /wordpress/users/{user_id}/password', 'POST /content/preview', 'POST /content/publish',
 );
 $actual_routes = array();
 foreach ( $endpoints as $endpoint ) { $actual_routes[] = $endpoint['method'] . ' ' . $endpoint['path']; }
