@@ -63,7 +63,10 @@ function fixture_mail($id,$subject,$msg,$to){
 		function getCcAddresses(){return $GLOBALS['late_cc'];}
 		function getBccAddresses(){return [];}
 	});
-	if($GLOBALS['mail_ok'])do_action('wp_mail_succeeded',$mail);
+	if($GLOBALS['smtp_callback']){
+		do_action('wp_mail_smtp_mailcatcher_smtp_send_after',$GLOBALS['mail_ok'], $GLOBALS['smtp_to'] ?? [[$to,'']], $GLOBALS['smtp_cc'], [], $GLOBALS['smtp_subject'] ?? $subject);
+		if($GLOBALS['smtp_late_failure'])do_action('wp_mail_smtp_mailcatcher_send_failed');
+	} else if($GLOBALS['mail_ok'])do_action('wp_mail_succeeded',$mail);
 }
 $wpdb=new Welcome_DB();
 function fixture(){
@@ -73,7 +76,7 @@ function fixture(){
 	$GLOBALS['coupon_status']='publish';$GLOBALS['coupon_affiliate']=7;$GLOBALS['amount']=20;$GLOBALS['expiry']=null;$GLOBALS['posts']=[9];
 	$GLOBALS['notification']=true;$GLOBALS['optout']=false;$GLOBALS['email']='creator@example.test';$GLOBALS['send_to']=$GLOBALS['email'];
 	$GLOBALS['settings']=['accepted_email'=>'<p>{initial_password}</p><p>{coupon_code}</p>','accepted_subject'=>'Welcome'];
-	$GLOBALS['smtp_queue_enabled']=false;$GLOBALS['smtp_queued']=0;$GLOBALS['prior_veto']=null;$GLOBALS['mail_ok']=true;$GLOBALS['headers']=[];$GLOBALS['late_cc']=[];
+	$GLOBALS['smtp_callback']=false;$GLOBALS['smtp_to']=null;$GLOBALS['smtp_cc']=[];$GLOBALS['smtp_subject']=null;$GLOBALS['smtp_late_failure']=false;$GLOBALS['smtp_queue_enabled']=false;$GLOBALS['smtp_queued']=0;$GLOBALS['prior_veto']=null;$GLOBALS['mail_ok']=true;$GLOBALS['headers']=[];$GLOBALS['late_cc']=[];
 	add_filter('affwp_email_tags',['YBY_Connector_Affiliate_Welcome','tags']);
 }
 $input=['connection_key'=>'site-a','erp_kol_id'=>11,'normalized_code'=>'creator20'];
@@ -167,4 +170,18 @@ fixture();YBY_Connector_Affiliate_Welcome::enroll($input,$affiliate);
 $GLOBALS['smtp_queue_enabled']=true;$GLOBALS['mail_ok']=false;
 ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw,$tpl)==='needs_review','actual SMTP failure is not accepted');
 ok(apply_filters('wp_mail_smtp_mail_catcher_send_enqueue_email',true,[])===true,'SMTP queue restored on failure');
+fixture();YBY_Connector_Affiliate_Welcome::enroll($input,$affiliate);
+$GLOBALS['smtp_callback']=true;$GLOBALS['smtp_queue_enabled']=true;
+ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw,$tpl)==='mail_accepted','SMTP-specific receipt works without WordPress generic success event');
+ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw,$tpl)==='mail_accepted'&&count($GLOBALS['attempts'])===1,'native receipt is idempotent');
+ok(empty($GLOBALS['hooks']['wp_mail_smtp_mailcatcher_smtp_send_after'])&&empty($GLOBALS['hooks']['wp_mail_smtp_mailcatcher_send_failed']),'receipt callbacks removed');
+foreach(['false','wrong-recipient','cc','subject','late-failure'] as $case){
+ fixture();YBY_Connector_Affiliate_Welcome::enroll($input,$affiliate);$GLOBALS['smtp_callback']=true;
+ if($case==='false')$GLOBALS['mail_ok']=false;
+ if($case==='wrong-recipient')$GLOBALS['smtp_to']=[['different@example.test','']];
+ if($case==='cc')$GLOBALS['smtp_cc']=[['different@example.test','']];
+ if($case==='subject')$GLOBALS['smtp_subject']='Wrong subject';
+ if($case==='late-failure')$GLOBALS['smtp_late_failure']=true;
+ ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw,$tpl)==='needs_review','SMTP receipt rejects '.$case);
+}
 echo "ERP queued welcome harness passed.\n";
