@@ -1,3 +1,8 @@
+## v2.3.5 - 2026-11-29 (WWW manual-install candidate)
+
+- Add opt-in signed queued welcome delivery from ERP Email Center. No new mode activation by installation; preserve existing site behavior.
+- Validate exact bound affiliate and coupon, recipient and template; reject uncertain retries. No database version bump or public update channel release.
+
 ## v2.3.4 - 2026-11-27 (WWW manual-install candidate)
 
 - Opt-in native AffiliateWP welcome after a verified 20% WooCommerce Coupon, with request-local initial password and actual coupon tags.

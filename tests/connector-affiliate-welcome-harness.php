@@ -26,7 +26,11 @@ function remove_filter($k,$f,$p=10){$GLOBALS['hooks'][$k]=array_values(array_fil
 function remove_action($k,$f,$p=10){remove_filter($k,$f,$p);}
 function apply_filters($k,$v,...$args){foreach($GLOBALS['hooks'][$k]??[] as $f)$v=$f($v,...$args);return $v;}
 function do_action($k,...$args){foreach($GLOBALS['hooks'][$k]??[] as $f)$f(...$args);}
-class Affiliate_WP_Emails {}
+class Affiliate_WP_Emails {
+	private $id;
+	function __set($name,$value){if($name==='affiliate_id')$this->id=$value;}
+	function send($to,$subject,$body){fixture_mail($this->id,$subject,$body,$to);}
+}
 class WC_Coupon {
 	private $id;function __construct($id){$this->id=(int)$id;}
 	function get_id(){return $this->id===9?9:0;}
@@ -45,9 +49,12 @@ class Welcome_DB {
 function affwp_notify_on_approval($id,$status,$old){
 	if(!apply_filters('affwp_notify_on_approval',true))return;
 	$GLOBALS['native_calls']++;
-	$msg=$GLOBALS['settings']['accepted_email'];
+	fixture_mail($id,'Welcome',$GLOBALS['settings']['accepted_email'],$GLOBALS['send_to']);
+}
+function fixture_mail($id,$subject,$msg,$to){
+	$GLOBALS['mail_calls']++;
 	foreach(apply_filters('affwp_email_tags',[]) as $tag)$msg=str_replace('{'.$tag['tag'].'}',call_user_func($tag['function'],$id,null,$tag['tag']),$msg);
-	$mail=['to'=>$GLOBALS['send_to'],'subject'=>'Welcome','message'=>$msg,'headers'=>$GLOBALS['headers']];
+	$mail=['to'=>$to,'subject'=>$subject,'message'=>$msg,'headers'=>$GLOBALS['headers']];
 	if(null!==apply_filters('pre_wp_mail',$GLOBALS['prior_veto'],$mail))return;
 	$GLOBALS['attempts'][]=$mail;
 	do_action('phpmailer_init', new class {
@@ -59,7 +66,7 @@ function affwp_notify_on_approval($id,$status,$old){
 }
 $wpdb=new Welcome_DB();
 function fixture(){
-	$GLOBALS['opts']=[];$GLOBALS['hooks']=[];$GLOBALS['native_calls']=0;$GLOBALS['attempts']=[];
+	$GLOBALS['opts']=[];$GLOBALS['hooks']=[];$GLOBALS['native_calls']=0;$GLOBALS['mail_calls']=0;$GLOBALS['attempts']=[];
 	$GLOBALS['binding']=['state'=>'ready','affiliate_id'=>7,'wp_user_id'=>70];
 	$GLOBALS['cb']=['state'=>'ready','connection_key'=>'site-a','erp_kol_id'=>11,'affiliate_id'=>7,'coupon_id'=>9];
 	$GLOBALS['coupon_status']='publish';$GLOBALS['coupon_affiliate']=7;$GLOBALS['amount']=20;$GLOBALS['expiry']=null;$GLOBALS['posts']=[9];
@@ -122,3 +129,31 @@ foreach(['wrong-recipient','cc-header','late-cc','veto','transport-failure'] as 
 	ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw)==='needs_review'&&count($GLOBALS['attempts'])===$count&&$GLOBALS['native_calls']===1,$mode.' no automatic retry');
 }
 echo "Native AffiliateWP welcome isolated harness passed.\n";
+
+ok(!YBY_Connector_Affiliate_Welcome::center_enabled()&&YBY_Connector_Affiliate_Welcome::allow_native_approval(true),'center default-off preserves legacy approval');
+define('YBY_ERP_EMAIL_CENTER_ENABLED',true);
+ok(!YBY_Connector_Affiliate_Welcome::allow_native_approval(true),'center owns approval mail globally');
+$tpl=['recipient'=>'creator@example.test','subject'=>'Welcome from ERP','body'=>'<p>{initial_password}</p><p>{coupon_code}</p>'];
+$approved='<p>{user_name} {initial_password} {coupon_code} {referral_rate}</p><a href="{login_url}">{login_url}</a><a href="{referral_url}">{referral_url}</a>';
+ok(YBY_Connector_Affiliate_Welcome::valid_center_template($approved),'complete approved ERP template');
+foreach(['<img src="https://example.test/{initial_password}">','<a href="https://example.test/{initial_password}">bad</a>','{unknown}'] as $bad)
+ ok(!YBY_Connector_Affiliate_Welcome::valid_center_template($approved.$bad),'unsafe template rejected');
+ok(!YBY_Connector_Affiliate_Welcome::valid_center_template(str_replace('{coupon_code}','',$approved)),'missing mandatory variable rejected');
+fixture();
+ok(YBY_Connector_Affiliate_Welcome::enroll($input,$affiliate),'new center enrollment');
+ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,null)===null&&!$GLOBALS['mail_calls'],'coupon finalization never sends');
+ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw)==='needs_review'&&!$GLOBALS['mail_calls'],'legacy caller cannot send in center mode');
+$GLOBALS['opts']['yby_erp_welcome_pending_7']['created_at']=time()-3600;
+$GLOBALS['notification']=false;
+ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw,$tpl)==='mail_accepted','queued send after one hour with native notification off');
+ok($GLOBALS['native_calls']===0&&$GLOBALS['mail_calls']===1,'native approval never invoked by dispatcher');
+ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw,$tpl)==='mail_accepted'&&$GLOBALS['mail_calls']===1,'queued replay never sends again');
+fixture();YBY_Connector_Affiliate_Welcome::enroll($input,$affiliate);
+ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw,array_merge($tpl,['recipient'=>'different@example.test']))==='needs_review'&&!$GLOBALS['mail_calls'],'changed recipient rejected');
+ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,'WrongPass9',$tpl)==='needs_review'&&!$GLOBALS['mail_calls'],'changed password rejected');
+unset($GLOBALS['opts']['yby_erp_welcome_pending_7']['mode']);
+ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw,$tpl)==='needs_review'&&!$GLOBALS['mail_calls'],'historical legacy enrollment not eligible');
+fixture();YBY_Connector_Affiliate_Welcome::enroll($input,$affiliate);
+$GLOBALS['opts']['yby_erp_welcome_pending_7']['created_at']=time()-14401;
+ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw,$tpl)==='needs_review'&&!$GLOBALS['mail_calls'],'queued eligibility expires');
+echo "ERP queued welcome harness passed.\n";
