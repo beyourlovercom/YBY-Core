@@ -1,6 +1,6 @@
-# VERSION — Andy Core 2.3.6
+# VERSION — Andy Core 2.3.7
 
-- Stable Release Version: 2.3.6 (manual-install candidate, not published to Stable channel)
+- Stable Release Version: 2.3.7 (manual-install candidate, not published to Stable channel)
 - Release Stage: WWW-only manual package; site-specific runtime UAT pending
 - Database Version: 1.5.0 (unchanged)
 - Updater Compatibility Database Version: 1.4.0 (unchanged)
