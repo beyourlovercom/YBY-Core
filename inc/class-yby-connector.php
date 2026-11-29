@@ -38,6 +38,7 @@ class YBY_Connector {
 		add_filter( 'wc_order_statuses', array( __CLASS__, 'add_completed_delivered_status' ), 10, 1 );
 		// The callback itself is default-OFF, including when the site opts in from its child theme.
 		add_filter( 'affwp_email_tags', array( 'YBY_Connector_Affiliate_Welcome', 'tags' ) );
+		add_filter( 'affwp_notify_on_approval', array( 'YBY_Connector_Affiliate_Welcome', 'allow_native_approval' ), PHP_INT_MAX );
 	}
 
 	/**
@@ -211,6 +212,7 @@ class YBY_Connector {
 		foreach ( array( 'affiliates', 'coupons', 'referrals', 'payouts', 'subscribers', 'email-templates' ) as $resource ) {
 			register_rest_route( self::REST_NAMESPACE, '/snapshot/' . $resource, array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'dispatch_snapshot' ), 'permission_callback' => '__return_true' ) );
 		}
+		register_rest_route( self::REST_NAMESPACE, '/affiliates/welcome/send', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'dispatch_queued_welcome' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( self::REST_NAMESPACE, '/affiliates/provision', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'dispatch_affiliate_provision' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( self::REST_NAMESPACE, '/affiliates/check', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'dispatch_affiliate_check' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( self::REST_NAMESPACE, '/affiliates/(?P<affiliate_id>\\d+)/status', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'dispatch_affiliate_status' ), 'permission_callback' => '__return_true' ) );
@@ -375,6 +377,40 @@ class YBY_Connector {
 
 	public static function dispatch_coupon_provision( $request ) {
 		return self::dispatch_mutation( $request, 'coupon.provision', '/coupons/provision', 'coupon_provision' );
+	}
+
+	/** Narrow one-recipient, one-new-affiliate welcome operation. No arbitrary mail endpoint. */
+	public static function dispatch_queued_welcome( $request ) {
+		$auth = self::authenticate( $request );
+		if ( is_wp_error( $auth ) ) return self::error_response( $auth, $request );
+		$request_id = self::request_id();
+		$key = self::request_header( $request, 'X-YBY-Idempotency-Key' );
+		$endpoint = '/affiliates/welcome/send';
+		$fail = static function ( $code, $message, $status ) use ( $request, $request_id, $endpoint, $key ) {
+			return self::mutation_failure( $code, $message, $status, false, $request, $request_id, $endpoint, $key );
+		};
+		if ( ! YBY_Connector_Affiliate_Welcome::center_enabled() || ! YBY_Connector_Affiliate_Welcome::ready() || ! self::woocommerce_coupon_ready() || ! self::affiliate_provider_ready( 'status' ) ) return $fail( 'PROVIDER_UNAVAILABLE', 'Queued welcome is unavailable.', 503 );
+		$body = self::json_params( $request );
+		$required = array( 'erp_kol_id', 'affiliate_id', 'coupon_id', 'coupon_code', 'recipient', 'initial_password', 'subject', 'body' );
+		if ( '' === $key || ! is_array( $body ) || count( $body ) !== count( $required ) || array_diff( $required, array_keys( $body ) ) ) return $fail( 'VALIDATION_FAILED', 'Invalid welcome request.', 400 );
+		foreach ( array( 'erp_kol_id', 'affiliate_id', 'coupon_id' ) as $field ) {
+			if ( ! is_int( $body[$field] ) || $body[$field] < 1 ) return $fail( 'VALIDATION_FAILED', 'Invalid welcome identity.', 400 );
+		}
+		foreach ( array( 'coupon_code', 'recipient', 'initial_password', 'subject', 'body' ) as $field ) {
+			if ( ! is_string( $body[$field] ) || '' === trim( $body[$field] ) ) return $fail( 'VALIDATION_FAILED', 'Invalid welcome fields.', 400 );
+		}
+		if ( ! is_email( $body['recipient'] ) || ! self::valid_wordpress_password( $body['initial_password'] ) || strlen( $body['coupon_code'] ) > 255
+			|| strlen( $body['subject'] ) > 250 || preg_match( '/[\r\n{}<>]/', $body['subject'] ) || strlen( $body['body'] ) > 20000
+			|| ! YBY_Connector_Affiliate_Welcome::valid_center_template( $body['body'] ) ) return $fail( 'VALIDATION_FAILED', 'Invalid welcome template or identity.', 400 );
+		$input = array( 'connection_key' => self::request_header( $request, 'X-YBY-Connection-Key' ), 'erp_kol_id' => $body['erp_kol_id'], 'normalized_code' => strtolower( trim( $body['coupon_code'] ) ) );
+		$result = array( 'affiliate_id' => $body['affiliate_id'], 'coupon_id' => $body['coupon_id'] );
+		$template = array( 'recipient' => $body['recipient'], 'subject' => $body['subject'], 'body' => wp_kses_post( $body['body'] ) );
+		try { $status = YBY_Connector_Affiliate_Welcome::complete( $input, $result, $body['initial_password'], $template ); }
+		catch ( Throwable $e ) { $status = 'needs_review'; }
+		unset( $body, $template );
+		$result['welcome_status'] = $status;
+		self::audit( $request, $request_id, $endpoint, $key, $result, 'mail_accepted' === $status ? 'OK' : 'WELCOME_MAIL_NEEDS_REVIEW', 'mail_accepted' === $status, false );
+		return self::mutation_success( $result, $request, $request_id );
 	}
 
 	public static function dispatch_affiliate_provision( $request ) {
@@ -1236,6 +1272,7 @@ class YBY_Connector {
 			'coupon_snapshot'     => array( 'label' => '优惠券快照', 'method' => 'GET', 'path' => '/snapshot/coupons', 'providers' => array( 'woocommerce' ) ),
 			'referral_snapshot'   => array( 'label' => '推荐记录快照', 'method' => 'GET', 'path' => '/snapshot/referrals', 'providers' => array( 'affiliatewp' ) ),
 			'payout_snapshot'     => array( 'label' => '结算快照', 'method' => 'GET', 'path' => '/snapshot/payouts', 'providers' => array( 'affiliatewp' ) ),
+			'queued_welcome'      => array( 'label' => 'ERP 欢迎邮件', 'method' => 'POST', 'path' => '/affiliates/welcome/send', 'providers' => array( 'woocommerce', 'affiliatewp' ) ),
 			'affiliate_provision' => array( 'label' => '创建分销商', 'method' => 'POST', 'path' => '/affiliates/provision', 'providers' => array( 'affiliatewp' ) ),
 			'affiliate_status'    => array( 'label' => '更新分销商状态', 'method' => 'POST', 'path' => '/affiliates/{affiliate_id}/status', 'providers' => array( 'affiliatewp' ) ),
 			'coupon_check'        => array( 'label' => '检查优惠券', 'method' => 'POST', 'path' => '/coupons/check', 'providers' => array( 'woocommerce' ) ),
@@ -1245,7 +1282,7 @@ class YBY_Connector {
 			'content_preview'       => array( 'label' => 'Content Preview', 'method' => 'POST', 'path' => '/content/preview', 'providers' => array( 'wordpress' ) ),
 			'content_publish'       => array( 'label' => 'Content Publish', 'method' => 'POST', 'path' => '/content/publish', 'providers' => array( 'wordpress' ) ),
 		);
-		$implemented = array( '/health', '/snapshot/affiliates', '/snapshot/coupons', '/snapshot/referrals', '/snapshot/payouts', '/snapshot/subscribers', '/snapshot/email-templates', '/affiliates/provision', '/affiliates/{affiliate_id}/status', '/coupons/check', '/coupons/provision', '/payouts/complete', '/wordpress/users/{user_id}/password', '/content/preview', '/content/publish' );
+		$implemented = array( '/health', '/snapshot/affiliates', '/snapshot/coupons', '/snapshot/referrals', '/snapshot/payouts', '/snapshot/subscribers', '/snapshot/email-templates', '/affiliates/welcome/send', '/affiliates/provision', '/affiliates/{affiliate_id}/status', '/coupons/check', '/coupons/provision', '/payouts/complete', '/wordpress/users/{user_id}/password', '/content/preview', '/content/publish' );
 		foreach ( $endpoints as &$endpoint ) {
 			if ( ! in_array( $endpoint['path'], $implemented, true ) ) {
 				$endpoint['status'] = 'Not Available'; $endpoint['available'] = false; unset( $endpoint['providers'] ); continue;
@@ -1253,6 +1290,7 @@ class YBY_Connector {
 			$provider_missing = false;
 			foreach ( $endpoint['providers'] as $provider ) { if ( ! self::provider_available( $provider ) ) { $provider_missing = true; break; } }
 			if ( $provider_missing ) { $endpoint['status'] = 'Provider Missing'; $endpoint['available'] = false; }
+			elseif ( '/affiliates/welcome/send' === $endpoint['path'] && 'Ready' === $connector_status && ( ! YBY_Connector_Affiliate_Welcome::center_enabled() || ! YBY_Connector_Affiliate_Welcome::ready() ) ) { $endpoint['status'] = 'Not Available'; $endpoint['available'] = false; }
 			elseif ( 'Ready' === $connector_status && self::is_https() ) { $endpoint['status'] = 'Ready'; $endpoint['available'] = true; }
 			elseif ( 'Connector Disabled' === $connector_status ) { $endpoint['status'] = 'Connector Disabled'; $endpoint['available'] = false; }
 			else { $endpoint['status'] = 'Configuration Error'; $endpoint['available'] = false; }

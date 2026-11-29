@@ -15,6 +15,28 @@ final class YBY_Connector_Affiliate_Welcome {
 			&& function_exists( 'wp_check_password' ) && class_exists( 'Affiliate_WP_Emails' );
 	}
 
+	/** The ERP dispatcher, not AffiliateWP approval hooks, owns welcome delivery. */
+	public static function center_enabled() {
+		return self::enabled() && defined( 'YBY_ERP_EMAIL_CENTER_ENABLED' ) && true === YBY_ERP_EMAIL_CENTER_ENABLED;
+	}
+
+	public static function allow_native_approval( $notify ) {
+		return self::center_enabled() ? false : $notify;
+	}
+
+	/** Only the approved welcome variables; never place credentials in HTML attributes. */
+	public static function valid_center_template( $body ) {
+		if ( ! is_string( $body ) || preg_match( '/<(?:img|script|iframe|form|input|object|embed|link|style)\b/i', $body ) ) return false;
+		$allowed = array( 'user_name', 'name', 'initial_password', 'coupon_code', 'referral_rate', 'referral_url', 'login_url' );
+		preg_match_all( '/\{([^{}]+)\}/', $body, $tags );
+		if ( preg_match( '/[{}]/', preg_replace( '/\{[^{}]+\}/', '', $body ) ) || array_diff( $tags[1], $allowed ) || array_diff( array( 'user_name', 'initial_password', 'coupon_code', 'referral_rate', 'referral_url', 'login_url' ), $tags[1] ) ) return false;
+		preg_match_all( '/<[^>]*>/', $body, $elements );
+		foreach ( $elements[0] as $element ) {
+			if ( preg_match( '/\{(?!login_url\}|referral_url\})/', $element ) ) return false;
+		}
+		return true;
+	}
+
 	public static function tags( $tags ) {
 		if ( ! self::enabled() ) return $tags;
 		$tags[] = array( 'tag' => 'initial_password', 'description' => 'Initial password (new ERP welcome only)', 'function' => array( __CLASS__, 'password_tag' ) );
@@ -49,6 +71,7 @@ final class YBY_Connector_Affiliate_Welcome {
 		if ( 'active' !== ( $result['affiliate_status'] ?? '' ) ) return false;
 		$id = (int) $result['affiliate_id'];
 		$pending = array( 'connection' => $input['connection_key'], 'kol' => (int) $input['erp_kol_id'], 'user' => (int) $result['wp_user_id'] );
+		if ( self::center_enabled() ) $pending['mode'] = 'email_center';
 		$key = 'yby_erp_welcome_pending_' . $id;
 		$previous = get_option( $key, false );
 		if ( is_array( $previous ) ) return array_intersect_key( $previous, $pending ) === $pending;
@@ -58,16 +81,21 @@ final class YBY_Connector_Affiliate_Welcome {
 	}
 
 	// Password is supplied again by the same live ERP create request; never stored here.
-	public static function complete( $input, $result, $password ) {
+	public static function complete( $input, $result, $password, $template = null ) {
 		if ( ! self::enabled() ) return null;
 		$id = (int) ( $result['affiliate_id'] ?? 0 );
 		$pending = get_option( 'yby_erp_welcome_pending_' . $id, false );
 		if ( ! is_array( $pending ) ) return null === $password ? null : 'needs_review';
 		if ( $pending['connection'] !== $input['connection_key'] || $pending['kol'] !== (int) $input['erp_kol_id'] ) return 'needs_review';
+		$queued = is_array( $template );
+		$center = self::center_enabled();
+		if ( $center && ! $queued ) return null === $password ? null : 'needs_review';
+		if ( $queued && ( ! $center || 'email_center' !== ( $pending['mode'] ?? '' ) ) ) return 'needs_review';
+		if ( ! $queued && isset( $pending['mode'] ) ) return 'needs_review';
 		$key = 'yby_erp_welcome_dispatch_' . $id;
 		$state = get_option( $key, false );
 		if ( false !== $state ) return 'mail_accepted' === $state ? $state : 'needs_review';
-		if ( ! self::ready() || ! is_string( $password ) || '' === $password || (int) ( $pending['created_at'] ?? 0 ) < time() - 900 ) return 'needs_review';
+		if ( ! self::ready() || ! is_string( $password ) || '' === $password || (int) ( $pending['created_at'] ?? 0 ) < time() - ( $queued ? 14400 : 900 ) ) return 'needs_review';
 		$binding = YBY_Connector_Affiliate_Bindings::by_kol( $input['connection_key'], $input['erp_kol_id'] );
 		$cb = YBY_Connector_Coupon_Bindings::by_code( $input['normalized_code'] );
 		$a = affwp_get_affiliate( $id );
@@ -80,9 +108,10 @@ final class YBY_Connector_Affiliate_Welcome {
 			|| ! $u || ! is_email( $u->user_email ) || 0 !== strcasecmp( $u->user_email, affwp_get_affiliate_email( $id ) )
 			|| ! wp_check_password( $password, $u->user_pass, $u->ID ) || ! self::valid_coupon( $coupon, $id )
 			|| 0 !== strcasecmp( $coupon->get_code(), $input['normalized_code'] )
-			|| ! affwp_email_notification_enabled( 'affiliate_application_accepted_email' ) || get_user_meta( $u->ID, 'affwp_disable_affiliate_email', true ) ) return 'needs_review';
-		$body = (string) affiliate_wp()->settings->get( 'accepted_email', '' );
-		$subject = (string) affiliate_wp()->settings->get( 'accepted_subject', '' );
+			|| ( ! $queued && ! affwp_email_notification_enabled( 'affiliate_application_accepted_email' ) ) || get_user_meta( $u->ID, 'affwp_disable_affiliate_email', true ) ) return 'needs_review';
+		if ( $queued && ( ! isset( $template['recipient'] ) || 0 !== strcasecmp( $u->user_email, $template['recipient'] ) ) ) return 'needs_review';
+		$body = $queued ? $template['body'] : (string) affiliate_wp()->settings->get( 'accepted_email', '' );
+		$subject = $queued ? $template['subject'] : (string) affiliate_wp()->settings->get( 'accepted_subject', '' );
 		if ( false === strpos( $body, '{initial_password}' ) || false === strpos( $body, '{coupon_code}' ) || false !== strpos( $subject, '{initial_password}' ) ) return 'needs_review';
 
 		// Unique option_name is an atomic claim; interrupted/ambiguous sends are never retried.
@@ -95,7 +124,7 @@ final class YBY_Connector_Affiliate_Welcome {
 			$to = (array) ( $mail['to'] ?? array() );
 			$body = (string) ( $mail['message'] ?? '' );
 			$headers = implode( "\n", (array) ( $mail['headers'] ?? array() ) );
-			return ! preg_match( '/(?:^|[\r\n])\s*(?:cc|bcc)\s*:/i', $headers ) && count( $to ) === 1 && 0 === strcasecmp( trim( (string) reset( $to ) ), $u->user_email )
+			return empty( $mail['attachments'] ) && ! preg_match( '/(?:^|[\r\n])\s*(?:cc|bcc)\s*:/i', $headers ) && count( $to ) === 1 && 0 === strcasecmp( trim( (string) reset( $to ) ), $u->user_email )
 				&& false !== strpos( $body, esc_html( $password ) ) && false !== strpos( $body, esc_html( $coupon->get_code() ) );
 		};
 		$guard = static function ( $pre, $mail ) use ( $match, &$seen ) {
@@ -117,7 +146,13 @@ final class YBY_Connector_Affiliate_Welcome {
 		add_filter( 'pre_wp_mail', $guard, PHP_INT_MAX, 2 );
 		add_action( 'phpmailer_init', $mailer_guard, PHP_INT_MAX );
 		add_action( 'wp_mail_succeeded', $observe );
-		try { affwp_notify_on_approval( $id, 'active', 'pending' ); }
+		try {
+			if ( $queued ) {
+				$emails = new Affiliate_WP_Emails();
+				$emails->__set( 'affiliate_id', $id );
+				$emails->send( $u->user_email, $subject, $body );
+			} else { affwp_notify_on_approval( $id, 'active', 'pending' ); }
+		}
 		catch ( Throwable $e ) { $accepted = false; }
 		finally {
 			self::$context = null;
