@@ -124,7 +124,7 @@ final class YBY_Connector_Affiliate_Welcome {
 		global $wpdb;
 		if ( 1 !== $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name,option_value,autoload) VALUES (%s,%s,'no')", $key, 'sending' ) ) ) return 'needs_review';
 		wp_cache_delete( $key, 'options' ); wp_cache_delete( 'notoptions', 'options' );
-		$accepted = false; $seen = null;
+		$accepted = false; $seen = null; $checked_subject = null; $mailer_verified = false; $smtp_failed = false;
 		// Only the expected native message may pass during this scoped call. Respect an existing veto.
 		$match = static function ( $mail ) use ( $u, $password, $coupon, $queued, $subject ) {
 			$to = (array) ( $mail['to'] ?? array() );
@@ -134,20 +134,33 @@ final class YBY_Connector_Affiliate_Welcome {
 				&& ( ! $queued || ( $subject === (string) ( $mail['subject'] ?? '' ) && ! preg_match( '/\{(?:user_name|initial_password|coupon_code|referral_rate|referral_url|login_url|name)\}/', $body ) ) )
 				&& false !== strpos( $body, esc_html( $password ) ) && false !== strpos( $body, esc_html( $coupon->get_code() ) );
 		};
-		$guard = static function ( $pre, $mail ) use ( $match, &$seen ) {
+		$guard = static function ( $pre, $mail ) use ( $match, &$seen, &$checked_subject ) {
 			if ( null !== $pre ) return $pre;
 			if ( null !== $seen || ! $match( $mail ) ) return false;
 			$seen = hash( 'sha256', (string) $mail['message'] );
+			$checked_subject = (string) $mail['subject'];
 			return null;
 		};
 		$observe = static function ( $mail ) use ( &$accepted, &$seen, $match ) {
 			if ( $seen && $match( $mail ) && hash_equals( $seen, hash( 'sha256', (string) $mail['message'] ) ) ) $accepted = true;
 		};
 		// WP Mail SMTP and other late mailer hooks must not add recipients.
-		$mailer_guard = static function ( $mailer ) use ( $u ) {
+		$mailer_guard = static function ( $mailer ) use ( $u, &$seen, &$mailer_verified ) {
 			$to = $mailer->getToAddresses();
 			if ( count( $to ) !== 1 || 0 !== strcasecmp( (string) ( $to[0][0] ?? '' ), $u->user_email )
 				|| $mailer->getCcAddresses() || $mailer->getBccAddresses() ) throw new RuntimeException( 'Welcome mail recipient mismatch.' );
+			$mailer_verified = null !== $seen;
+		};
+		// WP Mail SMTP can transform the body (tracking/MIME) and reports its own
+		// transport success callback. Correlate only the single prevalidated mail
+		// with exact final recipient/subject and no additional recipients.
+		$observe_smtp = static function ( $sent, $to, $cc, $bcc, $sent_subject ) use ( &$accepted, &$seen, &$mailer_verified, &$checked_subject, &$smtp_failed, $u ) {
+			if ( ! $seen || ! $mailer_verified || $smtp_failed || true !== $sent || ! is_array( $to ) || 1 !== count( $to ) || ! empty( $cc ) || ! empty( $bcc ) || $checked_subject !== $sent_subject ) return;
+			$address = reset( $to );
+			if ( is_array( $address ) && 0 === strcasecmp( (string) ( $address[0] ?? '' ), $u->user_email ) ) $accepted = true;
+		};
+		$observe_failure = static function () use ( &$accepted, &$smtp_failed, &$seen ) {
+			if ( $seen ) { $smtp_failed = true; $accepted = false; }
 		};
 		// ERP already queues this one message. WP Mail SMTP's second queue would
 		// lose our scoped receipt observer and retain the credential-bearing body.
@@ -158,6 +171,9 @@ final class YBY_Connector_Affiliate_Welcome {
 		add_filter( 'pre_wp_mail', $guard, PHP_INT_MAX, 2 );
 		add_action( 'phpmailer_init', $mailer_guard, PHP_INT_MAX );
 		add_action( 'wp_mail_succeeded', $observe );
+		add_action( 'wp_mail_smtp_mailcatcher_smtp_send_after', $observe_smtp, PHP_INT_MAX, 5 );
+		add_action( 'wp_mail_smtp_mailcatcher_send_failed', $observe_failure, PHP_INT_MAX, 0 );
+		add_action( 'wp_mail_failed', $observe_failure, PHP_INT_MAX, 0 );
 		try {
 			if ( $queued ) {
 				$emails = new Affiliate_WP_Emails();
@@ -169,6 +185,10 @@ final class YBY_Connector_Affiliate_Welcome {
 		finally {
 			self::$context = null;
 			remove_action( 'wp_mail_succeeded', $observe );
+			remove_action( 'wp_mail_smtp_mailcatcher_smtp_send_after', $observe_smtp, PHP_INT_MAX );
+			remove_action( 'wp_mail_smtp_mailcatcher_send_failed', $observe_failure, PHP_INT_MAX );
+			remove_action( 'wp_mail_failed', $observe_failure, PHP_INT_MAX );
+			$accepted = $accepted && ! $smtp_failed;
 			remove_filter( 'pre_wp_mail', $guard, PHP_INT_MAX );
 			remove_filter( 'wp_mail_smtp_mail_catcher_send_enqueue_email', $no_second_queue, PHP_INT_MAX );
 			remove_action( 'phpmailer_init', $mailer_guard, PHP_INT_MAX );

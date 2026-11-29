@@ -1,3 +1,8 @@
+## v2.3.8 - 2026-11-29 (WWW manual-install candidate)
+
+- Preserve scoped secondary queue bypass; verify WP Mail SMTP native success event against single prevalidated mail, exact final recipient and subject. Transport failure remains unconfirmed; no retry.
+- No template, triggers, delay, database or site-wide SMTP changes. Production receipt UAT pending.
+
 ## v2.3.7 - 2026-11-29 (WWW manual-install candidate)
 
 - ERP Affiliate welcome mail bypasses WP Mail SMTP secondary asynchronous queue only during the verified send; preserve site-wide configuration, template, onboarding, delay, and existing safety checks.
