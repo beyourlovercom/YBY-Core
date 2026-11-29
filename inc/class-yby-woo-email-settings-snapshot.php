@@ -36,7 +36,7 @@ final class YBY_Woo_Email_Settings_Snapshot {
                 foreach ( (array) ( $field['options'] ?? array() ) as $k => $v ) {
                     if ( is_scalar( $v ) ) $options[] = array( 'value' => (string) $k, 'label' => sanitize_text_field( (string) $v ) );
                 }
-                $fields[] = array( 'key' => $key, 'label' => sanitize_text_field( (string) ( $field['title'] ?? $key ) ), 'type' => $type, 'value' => (string) $value, 'options' => $options, 'description' => sanitize_text_field( (string) ( $field['description'] ?? '' ) ), 'editable' => false );
+                $fields[] = array( 'key' => $key, 'label' => sanitize_text_field( (string) ( $field['title'] ?? $key ) ), 'type' => $type, 'value' => (string) $value, 'placeholder' => sanitize_text_field( (string) ( $field['placeholder'] ?? '' ) ), 'options' => $options, 'description' => sanitize_text_field( (string) ( $field['description'] ?? '' ) ), 'editable' => false );
             }
             if ( class_exists( 'YBY_Woo_Email_Manager' ) && YBY_Woo_Email_Manager::writable() && YBY_Woo_Email_Manager::native( $identity ) ) {
                 foreach ( $fields as &$field ) $field['editable'] = true;

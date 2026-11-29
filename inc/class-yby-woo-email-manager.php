@@ -143,7 +143,7 @@ final class YBY_Woo_Email_Manager {
             };
             $gate=static function($prior,$atts)use($guard){return $guard($atts)?$prior:false;};
             $accepted=false;
-            $observe=static function($mail)use($guard,&$accepted,$subject,$html){if($guard($mail)&&($mail['subject']??null)==='[TEST] '.$subject&&($mail['message']??null)===$html)$accepted=true;};
+            $observe=static function($mail)use($guard,&$accepted,$subject,$html){if($guard($mail)&&($mail['subject']??null)===wp_specialchars_decode('[TEST] '.$subject)&&!empty($mail['message']))$accepted=true;};
             $late=static function($mailer)use($recipient){
                 $to=$mailer->getToAddresses();
                 if(count($to)!==1||0!==strcasecmp($to[0][0],$recipient)||$mailer->getCcAddresses()||$mailer->getBccAddresses()||$mailer->getAttachments())throw new RuntimeException('Test mail recipient mismatch');
@@ -151,8 +151,29 @@ final class YBY_Woo_Email_Manager {
             add_filter('pre_wp_mail',$gate,PHP_INT_MAX,2);
             add_action('wp_mail_succeeded',$observe,PHP_INT_MAX);
             add_action('phpmailer_init',$late,PHP_INT_MAX);
-            try{$ok=wp_mail($recipient,'[TEST] '.$subject,$html,array('Content-Type: text/html; charset=UTF-8'));}
-            finally{remove_filter('pre_wp_mail',$gate,PHP_INT_MAX);remove_action('wp_mail_succeeded',$observe,PHP_INT_MAX);remove_action('phpmailer_init',$late,PHP_INT_MAX);}
+            // Use Woo's native send method for its sender, reply-to and format behavior,
+            // not the notification trigger. Force the guarded WP mail transport in this scope.
+            $mail_callback=static function(){return 'wp_mail';};
+            $test_context=static function($context){$context['is_test']=true;return $context;};
+            add_filter('woocommerce_mail_callback',$mail_callback,PHP_INT_MAX);
+            add_filter('woocommerce_email_log_context',$test_context,PHP_INT_MAX);
+            $email=null;
+            try {
+                $email=clone $preview->get_email();
+                $email->recipient=$recipient;
+                $ok=$email->send($recipient,'[TEST] '.$subject,$html,$email->get_headers(),array());
+            } finally {
+                if($email){
+                    remove_filter('wp_mail_from',array($email,'get_from_address'));
+                    remove_filter('wp_mail_from_name',array($email,'get_from_name'));
+                    remove_filter('wp_mail_content_type',array($email,'get_content_type'));
+                }
+                remove_filter('woocommerce_mail_callback',$mail_callback,PHP_INT_MAX);
+                remove_filter('woocommerce_email_log_context',$test_context,PHP_INT_MAX);
+                remove_filter('pre_wp_mail',$gate,PHP_INT_MAX);
+                remove_action('wp_mail_succeeded',$observe,PHP_INT_MAX);
+                remove_action('phpmailer_init',$late,PHP_INT_MAX);
+            }
             return array('status'=>$ok&&$accepted?'mail_accepted':'needs_review','sample'=>true);
         } catch(Throwable $e){return self::error('PROVIDER_UNAVAILABLE',503);}
         finally{while(ob_get_level()>$level)ob_end_clean();}
