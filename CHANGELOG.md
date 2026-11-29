@@ -1,3 +1,8 @@
+## v2.3.7 - 2026-11-29 (WWW manual-install candidate)
+
+- ERP Affiliate welcome mail bypasses WP Mail SMTP secondary asynchronous queue only during the verified send; preserve site-wide configuration, template, onboarding, delay, and existing safety checks.
+- Keep uncertain outcomes fail-closed; no database changes or public release-channel publication.
+
 ## v2.3.6 - 2026-11-29 (WWW manual-install candidate)
 
 - Add signed native Woo email settings discovery, bounded field writes, global appearance, dummy preview and restricted test mail. No order trigger changes.

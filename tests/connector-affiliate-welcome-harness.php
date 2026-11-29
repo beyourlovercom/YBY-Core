@@ -56,6 +56,7 @@ function fixture_mail($id,$subject,$msg,$to){
 	foreach(apply_filters('affwp_email_tags',[]) as $tag)$msg=str_replace('{'.$tag['tag'].'}',call_user_func($tag['function'],$id,null,$tag['tag']),$msg);
 	$mail=['to'=>$to,'subject'=>$subject,'message'=>$msg,'headers'=>$GLOBALS['headers']];
 	if(null!==apply_filters('pre_wp_mail',$GLOBALS['prior_veto'],$mail))return;
+	if (apply_filters('wp_mail_smtp_mail_catcher_send_enqueue_email',$GLOBALS['smtp_queue_enabled'],$mail)) { $GLOBALS['smtp_queued']++; return; }
 	$GLOBALS['attempts'][]=$mail;
 	do_action('phpmailer_init', new class {
 		function getToAddresses(){return [[$GLOBALS['send_to'],'']];}
@@ -72,7 +73,7 @@ function fixture(){
 	$GLOBALS['coupon_status']='publish';$GLOBALS['coupon_affiliate']=7;$GLOBALS['amount']=20;$GLOBALS['expiry']=null;$GLOBALS['posts']=[9];
 	$GLOBALS['notification']=true;$GLOBALS['optout']=false;$GLOBALS['email']='creator@example.test';$GLOBALS['send_to']=$GLOBALS['email'];
 	$GLOBALS['settings']=['accepted_email'=>'<p>{initial_password}</p><p>{coupon_code}</p>','accepted_subject'=>'Welcome'];
-	$GLOBALS['prior_veto']=null;$GLOBALS['mail_ok']=true;$GLOBALS['headers']=[];$GLOBALS['late_cc']=[];
+	$GLOBALS['smtp_queue_enabled']=false;$GLOBALS['smtp_queued']=0;$GLOBALS['prior_veto']=null;$GLOBALS['mail_ok']=true;$GLOBALS['headers']=[];$GLOBALS['late_cc']=[];
 	add_filter('affwp_email_tags',['YBY_Connector_Affiliate_Welcome','tags']);
 }
 $input=['connection_key'=>'site-a','erp_kol_id'=>11,'normalized_code'=>'creator20'];
@@ -156,4 +157,14 @@ ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw,$tpl)==='needs_r
 fixture();YBY_Connector_Affiliate_Welcome::enroll($input,$affiliate);
 $GLOBALS['opts']['yby_erp_welcome_pending_7']['created_at']=time()-14401;
 ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw,$tpl)==='needs_review'&&!$GLOBALS['mail_calls'],'queued eligibility expires');
+fixture();YBY_Connector_Affiliate_Welcome::enroll($input,$affiliate);
+$GLOBALS['smtp_queue_enabled']=true;
+ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw,$tpl)==='mail_accepted','existing WP Mail SMTP async queue is bypassed for only this welcome');
+ok($GLOBALS['smtp_queued']===0&&count($GLOBALS['attempts'])===1,'SMTP acceptance observed instead of second queue');
+ok(apply_filters('wp_mail_smtp_mail_catcher_send_enqueue_email',true,[])===true,'global SMTP queue remains enabled after scoped send');
+ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw,$tpl)==='mail_accepted'&&count($GLOBALS['attempts'])===1,'SMTP async compatibility does not duplicate');
+fixture();YBY_Connector_Affiliate_Welcome::enroll($input,$affiliate);
+$GLOBALS['smtp_queue_enabled']=true;$GLOBALS['mail_ok']=false;
+ok(YBY_Connector_Affiliate_Welcome::complete($input,$coupon,$pw,$tpl)==='needs_review','actual SMTP failure is not accepted');
+ok(apply_filters('wp_mail_smtp_mail_catcher_send_enqueue_email',true,[])===true,'SMTP queue restored on failure');
 echo "ERP queued welcome harness passed.\n";

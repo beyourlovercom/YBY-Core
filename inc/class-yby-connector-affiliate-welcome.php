@@ -149,7 +149,12 @@ final class YBY_Connector_Affiliate_Welcome {
 			if ( count( $to ) !== 1 || 0 !== strcasecmp( (string) ( $to[0][0] ?? '' ), $u->user_email )
 				|| $mailer->getCcAddresses() || $mailer->getBccAddresses() ) throw new RuntimeException( 'Welcome mail recipient mismatch.' );
 		};
+		// ERP already queues this one message. WP Mail SMTP's second queue would
+		// lose our scoped receipt observer and retain the credential-bearing body.
+		// Preserve all other website mail settings and never treat enqueue as SMTP success.
+		$no_second_queue = static function ( $enqueue ) { return false; };
 		self::$context = array( 'id' => $id, 'password' => $password, 'coupon' => $coupon->get_code() );
+		add_filter( 'wp_mail_smtp_mail_catcher_send_enqueue_email', $no_second_queue, PHP_INT_MAX );
 		add_filter( 'pre_wp_mail', $guard, PHP_INT_MAX, 2 );
 		add_action( 'phpmailer_init', $mailer_guard, PHP_INT_MAX );
 		add_action( 'wp_mail_succeeded', $observe );
@@ -165,6 +170,7 @@ final class YBY_Connector_Affiliate_Welcome {
 			self::$context = null;
 			remove_action( 'wp_mail_succeeded', $observe );
 			remove_filter( 'pre_wp_mail', $guard, PHP_INT_MAX );
+			remove_filter( 'wp_mail_smtp_mail_catcher_send_enqueue_email', $no_second_queue, PHP_INT_MAX );
 			remove_action( 'phpmailer_init', $mailer_guard, PHP_INT_MAX );
 			update_option( $key, $accepted ? 'mail_accepted' : 'needs_review', false );
 		}
