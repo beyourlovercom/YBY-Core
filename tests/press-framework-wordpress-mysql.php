@@ -3,8 +3,11 @@
  * Press framework real WordPress/MySQL upgrade and toggle regression.
  * Only the existing disposable P0 CI site may execute this fixture.
  */
-if ( ! defined( 'WP_CLI' ) || ! WP_CLI || '1' !== getenv( 'ANDY_P0_SYNTHETIC_DB' ) || 'http://127.0.0.1:18080' !== get_option( 'siteurl' ) ) {
-	fwrite( STDERR, 'Disposable P0 CI only' . PHP_EOL );
+// Check the exact disposable database and runner-owned installation, not a
+// filtered siteurl (WP-CLI or the old runtime may normalize that value).
+$runner = getenv( 'RUNNER_TEMP' );
+if ( PHP_SAPI !== 'cli' || ! defined( 'ABSPATH' ) || '1' !== getenv( 'ANDY_P0_SYNTHETIC_DB' ) || ! defined( 'DB_NAME' ) || 'yby_p0' !== DB_NAME || ! $runner || realpath( ABSPATH ) !== realpath( $runner . '/p0-wordpress' ) || '127.0.0.1' !== wp_parse_url( home_url(), PHP_URL_HOST ) ) {
+	fwrite( STDERR, 'Disposable P0 CI only: exact database, runner path and loopback host required' . PHP_EOL );
 	exit( 1 );
 }
 function press_wp_assert( $ok, $label ) {

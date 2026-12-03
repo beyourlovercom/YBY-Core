@@ -2,9 +2,9 @@
 
 Andy Core is the shared WordPress foundation plugin for managed websites.
 
-## v2.3.8 WWW manual-install candidate (2026-11-29)
+## v2.3.9 WWW manual-install candidate (2026-11-29)
 
-- Product version: `2.3.8` (Verified native SMTP success callback compatibility; WWW manual installation only)
+- Product version: `2.3.9` (Verified native SMTP success callback compatibility; WWW manual installation only)
 - Database version: `1.5.0`
 - Updater compatibility database version: `1.4.0`
 - Previous source version: `2.3.5`. No public Stable/Latest channel publication for this manual package. Historical v2.2.6 and v2.2.9 upgrade evidence remains below.

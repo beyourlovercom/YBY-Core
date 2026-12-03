@@ -1,3 +1,9 @@
+## v2.3.9 - 2026-12-03 (manual-install candidate)
+
+- Optional default-OFF native Pages > Press entry and site-local existing page association only.
+- No page creation, frontend styles, assets, URLs, content migration or database schema changes.
+- Preserve prior site data and modules; no automatic-update publication or site deployment.
+
 ## v2.3.8 - 2026-11-29 (WWW manual-install candidate)
 
 - Preserve scoped secondary queue bypass; verify WP Mail SMTP native success event against single prevalidated mail, exact final recipient and subject. Transport failure remains unconfirmed; no retry.
