@@ -211,8 +211,11 @@ $this->loader->add_action( 'andy_core_register_modules', 'YBY_Business_OS_Module
 		$landing_enabled   = YBY_Module_Registry::is_enabled( 'landing_pages' );
 
 		$this->loader->add_action( 'admin_menu', $content_admin, 'add_admin_menu', 15 );
+		$this->loader->add_action( 'load-edit.php', 'YBY_Press_Admin', 'load_view', 10, 0 );
+		$this->loader->add_action( 'admin_menu', 'YBY_Press_Admin', 'legacy_redirect', 1, 0 );
 		if ( YBY_Module_Registry::is_enabled( 'press' ) ) {
 			$this->loader->add_action( 'admin_menu', 'YBY_Press_Admin', 'add_admin_menu', 30, 0 );
+			$this->loader->add_action( 'admin_init', 'YBY_Press_Admin', 'ajax_columns', 10, 0 );
 			$this->loader->add_action( 'load-post-new.php', 'YBY_Press_Admin', 'prepare_child_editor', 10, 0 );
 		}
 		$this->loader->add_action( 'admin_menu', $project_studio, 'add_admin_menu' );

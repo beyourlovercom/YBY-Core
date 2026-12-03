@@ -8,12 +8,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 class YBY_Press_Admin {
 	const OPTION = 'yby_core_press_root_page_id';
-	const SLUG = 'yby-press';
+	const SLUG = 'edit.php?post_type=page&yby_press=1';
 
 	/** Register the optional native Pages submenu. */
 	public static function add_admin_menu() {
 		if ( ! YBY_Module_Registry::is_enabled( 'press' ) ) { return; }
-		add_pages_page( 'Press', 'Press', 'edit_pages', self::SLUG, array( __CLASS__, 'render' ) );
+		add_pages_page( 'Press', 'Press', 'edit_pages', self::SLUG );
 	}
 
 	/** Return only existing, non-deleted pages the current user may edit. */
@@ -24,7 +24,7 @@ class YBY_Press_Admin {
 				'hierarchical' => false,
 				'sort_column' => 'menu_order,post_title',
 			) ),
-			static function ( $page ) { return current_user_can( 'edit_post', $page->ID ); }
+			static function ( $page ) { return 'trash' !== $page->post_status && current_user_can( 'edit_post', $page->ID ); }
 		) );
 	}
 
@@ -75,210 +75,234 @@ class YBY_Press_Admin {
 		}, 10, 4 );
 	}
 
-	/** Site-scoped per-user column preferences; no content settings are changed. */
-	public static function columns() {
-		$stored = get_user_option( 'yby_press_columns' );
-		return is_array( $stored ) ? array_values( array_intersect( array( 'url', 'views', 'status' ), $stored ) ) : array( 'url', 'views', 'status' );
+
+	/** True only for an explicitly selected native Pages view. */
+	public static function requested() {
+		return 'page' === ( $_GET['post_type'] ?? '' ) && '1' === ( $_GET['yby_press'] ?? '' );
 	}
 
-	/** Read only explicitly supplied site statistics; unknown is not zero. */
+	/** Read the entire native hierarchy; include trash for native recovery actions. */
+	public static function scoped_pages() {
+		$root = (int) get_option( self::OPTION, 0 );
+		if ( ! $root ) { return array(); }
+		static $cache = array();
+		$key = get_current_blog_id() . ':' . get_current_user_id() . ':' . $root;
+		if ( isset( $cache[ $key ] ) ) { return $cache[ $key ]; }
+		$all = array();
+		foreach ( get_pages( array(
+			'post_status' => array( 'publish', 'private', 'draft', 'pending', 'future', 'trash' ),
+			'hierarchical' => false,
+		) ) as $page ) { $all[ (int) $page->ID ] = $page; }
+		$scope = array();
+		foreach ( $all as $id => $page ) {
+			if ( self::in_tree( $id, $root, $all ) && current_user_can( 'edit_post', $id ) ) { $scope[ $id ] = $page; }
+		}
+		return $cache[ $key ] = $scope;
+	}
+
+	/** Main native edit screen: hook only the requested Press view. */
+	public static function load_view() {
+		if ( ! self::requested() ) { return; }
+		if ( ! YBY_Module_Registry::is_enabled( 'press' ) || ! current_user_can( 'edit_pages' ) ) { wp_die( 'Press is disabled or inaccessible.', '', array( 'response' => 403 ) ); }
+		// Core Empty Trash targets every page of that status, not the filtered list.
+		if ( isset( $_REQUEST['delete_all'] ) || isset( $_REQUEST['delete_all2'] ) ) { wp_die( 'Select the Press pages to delete instead of emptying the entire Pages trash.', '', array( 'response' => 400 ) ); }
+		if ( isset( $_REQUEST['post'] ) || isset( $_REQUEST['ids'] ) ) {
+			$ids = $_REQUEST['post'] ?? explode( ',', (string) $_REQUEST['ids'] );
+			$scope = self::scoped_pages();
+			foreach ( (array) $ids as $id ) {
+				if ( ! is_scalar( $id ) || ! isset( $scope[ (int) $id ] ) ) { wp_die( 'Selection is outside this Press view.', '', array( 'response' => 403 ) ); }
+			}
+		}
+		if ( isset( $_POST['yby_press_save'] ) ) {
+			if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'Permission denied.', '', array( 'response' => 403 ) ); }
+			check_admin_referer( 'yby_press_root_save' );
+			$raw = $_POST['yby_press_root'] ?? null;
+			$allowed = array();
+			foreach ( self::editable_pages() as $page ) { $allowed[ (int) $page->ID ] = true; }
+			if ( ! is_string( $raw ) || ! ctype_digit( $raw ) || ( '0' !== $raw && ! isset( $allowed[ (int) $raw ] ) ) ) { wp_die( 'Select an existing editable page.' ); }
+			update_option( self::OPTION, (int) $raw, false );
+			wp_safe_redirect( admin_url( self::SLUG ) );
+			exit;
+		}
+		add_action( 'pre_get_posts', array( __CLASS__, 'filter_query' ) );
+		add_action( 'wp', array( __CLASS__, 'normalize_tree_root' ) );
+		add_filter( 'views_edit-page', array( __CLASS__, 'views' ) );
+		add_filter( 'wp_count_posts', array( __CLASS__, 'count_posts' ), 10, 3 );
+		add_action( 'restrict_manage_posts', array( __CLASS__, 'filter_field' ), 10, 2 );
+		add_filter( 'submenu_file', array( __CLASS__, 'highlight_menu' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'root_controls' ) );
+		add_action( 'admin_footer', array( __CLASS__, 'native_screen_links' ) );
+		self::register_columns();
+	}
+
+	/** Keep existing bookmarks working; no alternate table is rendered. */
+	public static function legacy_redirect() {
+		global $pagenow;
+		if ( 'edit.php' !== $pagenow || 'page' !== ( $_GET['post_type'] ?? '' ) || 'yby-press' !== ( $_GET['page'] ?? '' ) ) { return; }
+		if ( ! YBY_Module_Registry::is_enabled( 'press' ) || ! current_user_can( 'edit_pages' ) ) { wp_die( 'Press is disabled or inaccessible.', '', array( 'response' => 403 ) ); }
+		wp_safe_redirect( admin_url( self::SLUG ) );
+		exit;
+	}
+
+	/** Restrict only the main native list query; never change global site queries. */
+	public static function filter_query( $query ) {
+		if ( ! $query->is_main_query() || 'page' !== $query->get( 'post_type' ) ) { return; }
+		$ids = array_keys( self::scoped_pages() );
+		$existing = $query->get( 'post__in' );
+		if ( $existing ) { $ids = array_values( array_intersect( $ids, array_map( 'intval', (array) $existing ) ) ); }
+		$query->set( 'post__in', $ids ?: array( 0 ) );
+	}
+
+	/** Present an explicitly associated nested root as the top of this view only. */
+	public static function normalize_tree_root() {
+		global $wp_query;
+		if ( ! $wp_query || 'page' !== $wp_query->get( 'post_type' ) || 'menu_order title' !== $wp_query->get( 'orderby' ) ) { return; }
+		$root = (int) get_option( self::OPTION, 0 );
+		foreach ( $wp_query->posts as $index => $page ) {
+			if ( is_object( $page ) && (int) $page->ID === $root && (int) $page->post_parent !== 0 ) {
+				$copy = clone $page;
+				$copy->post_parent = 0;
+				$wp_query->posts[ $index ] = $copy;
+				break;
+			}
+		}
+	}
+
+	/** Scoped native status counts (including pagination fallback). */
+	public static function count_posts( $counts, $type, $perm = '' ) {
+		if ( 'page' !== $type ) { return $counts; }
+		$counts = (object) array_fill_keys( array_keys( (array) $counts ), 0 );
+		foreach ( self::scoped_pages() as $page ) {
+			$status = $page->post_status;
+			$counts->$status = ( $counts->$status ?? 0 ) + 1;
+		}
+		return $counts;
+	}
+
+	/** Keep native status links, labels and counts, but scope their destinations. */
+	public static function views( $views ) {
+		// Core's Mine count is global; hide this redundant view rather than mislabel it.
+		unset( $views['mine'] );
+		foreach ( $views as $key => $html ) {
+			$views[$key] = preg_replace_callback( '/href=(["\x27])([^"\x27]*)\1/', static function ( $m ) {
+				$url = html_entity_decode( $m[2], ENT_QUOTES, 'UTF-8' );
+				return 'href=' . $m[1] . esc_url( add_query_arg( 'yby_press', '1', $url ) ) . $m[1];
+			}, $html );
+		}
+		return $views;
+	}
+
+	/** Preserve scope on native GET search/filter/bulk forms. */
+	public static function filter_field( $type, $which ) {
+		if ( 'page' === $type && 'top' === $which ) { echo '<input type="hidden" name="yby_press" value="1">'; }
+	}
+
+	/** Highlight the Press submenu within native Pages. */
+	public static function highlight_menu( $file ) { return self::SLUG; }
+
+	/** Root selection only: native editor owns all actual page creation/editing. */
+	public static function root_controls() {
+		$root = (int) get_option( self::OPTION, 0 );
+		$pages = self::editable_pages();
+		$by_id = array();
+		foreach ( $pages as $page ) { $by_id[ (int) $page->ID ] = $page; }
+		echo '<div class="notice notice-info inline"><p><strong>Press</strong> ';
+		if ( isset( $by_id[ $root ] ) ) {
+			printf( '%s: %s', esc_html__( 'Root page', 'yby-core' ), esc_html( $by_id[ $root ]->post_title ) );
+			if ( self::can_create() ) { printf( ' · <a href="%s">Add Child Page</a>', esc_url( self::new_page_url( $root ) ) ); }
+		} else {
+			echo esc_html__( 'No existing parent page is selected or accessible.', 'yby-core' );
+			if ( self::can_create() && current_user_can( 'manage_options' ) ) { printf( ' · <a href="%s">Create Root Page</a>', esc_url( self::new_page_url() ) ); }
+		}
+		echo '</p>';
+		if ( current_user_can( 'manage_options' ) ) {
+			echo '<details' . ( isset( $by_id[ $root ] ) ? '' : ' open' ) . '><summary style="cursor:pointer">Select or change root page</summary><form method="post" action="' . esc_url( admin_url( self::SLUG ) ) . '"><p>';
+			wp_nonce_field( 'yby_press_root_save' );
+			echo '<label for="yby-press-root">Existing parent page </label><select id="yby-press-root" name="yby_press_root"><option value="0">Not selected</option>';
+			foreach ( $pages as $page ) { printf( '<option value="%d"%s>%s (#%d)</option>', $page->ID, selected( $root, $page->ID, false ), esc_html( $page->post_title ), $page->ID ); }
+			echo '</select> ';
+			submit_button( __( 'Save', 'yby-core' ), 'secondary', 'yby_press_save', false );
+			echo '</p></form></details>';
+		}
+		echo '</div>';
+	}
+
+	/** Native link adaptation only; no replacement table or Quick Edit script. */
+	public static function native_screen_links() {
+		$root = (int) get_option( self::OPTION, 0 );
+		$editable = array();
+		foreach ( self::editable_pages() as $page ) { $editable[ (int) $page->ID ] = true; }
+		$child_url = isset( $editable[$root] ) && self::can_create() ? self::new_page_url( $root ) : '';
+		?>
+		<script>
+		(function(){
+			const heading=document.querySelector('.wrap > h1.wp-heading-inline');
+			if(heading) heading.textContent='Press';
+			const add=document.querySelector('.wrap > .page-title-action');
+			const child=<?php echo wp_json_encode( $child_url, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ); ?>;
+			if(add && child){add.href=child;add.textContent='Add Child Page';}
+			const form=document.getElementById('posts-filter');
+			if(form && !form.querySelector('[name="yby_press"]')){
+				const input=document.createElement('input');input.type='hidden';input.name='yby_press';input.value='1';form.appendChild(input);
+			}
+			document.querySelectorAll('#posts-filter [name="delete_all"],#posts-filter [name="delete_all2"]').forEach(el=>el.remove());
+			document.querySelectorAll('#posts-filter a,.subsubsub a,#message a').forEach(a=>{
+				const u=new URL(a.href,location.href);
+				if(u.origin===location.origin && u.pathname===location.pathname && u.searchParams.get('post_type')==='page'){
+					u.searchParams.set('yby_press','1');a.href=u.href;
+				}
+			});
+		})();
+		</script>
+		<?php
+	}
+
+	/** Native Screen Options columns, including the core inline-save AJAX row. */
+	public static function register_columns() {
+		add_filter( 'manage_page_posts_columns', array( __CLASS__, 'columns' ) );
+		add_action( 'manage_pages_custom_column', array( __CLASS__, 'column_value' ), 10, 2 );
+		add_filter( 'page_row_actions', array( __CLASS__, 'row_actions' ), 10, 2 );
+	}
+
+	/** Match native AJAX row rendering to the originating Press screen. */
+	public static function ajax_columns() {
+		if ( ! YBY_Module_Registry::is_enabled( 'press' ) || ! wp_doing_ajax() || 'inline-save' !== ( $_POST['action'] ?? '' ) || 'page' !== ( $_POST['post_type'] ?? '' ) ) { return; }
+		$ref = wp_get_referer();
+		$args = array();
+		parse_str( (string) wp_parse_url( $ref ?: '', PHP_URL_QUERY ), $args );
+		if ( 'page' === ( $args['post_type'] ?? '' ) && '1' === ( $args['yby_press'] ?? '' ) ) { self::register_columns(); }
+	}
+
+	public static function columns( $columns ) {
+		$columns['yby_press_url'] = 'URL';
+		$columns['yby_press_views'] = 'Views';
+		$columns['yby_press_status'] = 'Status';
+		return $columns;
+	}
+
+	/** No tracking: only an existing site provider may supply a real count. */
 	public static function page_views( $id ) {
 		$value = apply_filters( 'andy_core_press_page_views', null, (int) $id );
 		return is_numeric( $value ) && (float) $value >= 0 && floor( (float) $value ) === (float) $value ? number_format_i18n( (float) $value ) : '—';
 	}
 
-	/** Allowed status choices; scheduled/private pages keep their current status. */
-	public static function statuses( $page ) {
-		$current = $page->post_status;
-		if ( ! in_array( $current, array( 'draft', 'pending', 'publish' ), true ) ) { return array( $current ); }
-		$type = get_post_type_object( 'page' );
-		return $type && current_user_can( $type->cap->publish_posts ) ? array( 'draft', 'pending', 'publish' ) : array( $current );
-	}
-
-	/** Save an explicit in-page edit using native WP page APIs and permissions. */
-	public static function quick_save( $by_id, $root ) {
-		$raw = $_POST['yby_press_edit_id'] ?? null;
-		if ( ! is_string( $raw ) || ! ctype_digit( $raw ) ) { return new WP_Error( 'invalid_page', 'Invalid page.' ); }
-		$id = (int) $raw;
-		check_admin_referer( 'yby_press_quick_' . $id, 'yby_press_quick_nonce' );
-		if ( ! self::in_tree( $id, $root, $by_id ) || ! current_user_can( 'edit_post', $id ) ) { return new WP_Error( 'forbidden', 'Page is not editable in this tree.' ); }
-		$page = $by_id[ $id ];
-		foreach ( array( 'title', 'slug', 'status', 'order', 'parent' ) as $field ) {
-			if ( ! isset( $_POST[ 'yby_press_' . $field ] ) || ! is_string( $_POST[ 'yby_press_' . $field ] ) ) { return new WP_Error( 'invalid_field', 'Invalid page field.' ); }
-		}
-		$title = sanitize_text_field( wp_unslash( $_POST['yby_press_title'] ) );
-		$slug_raw = wp_unslash( $_POST['yby_press_slug'] );
-		$slug = $slug_raw === $page->post_name ? $page->post_name : sanitize_title( $slug_raw );
-		$status = $_POST['yby_press_status'];
-		$order = $_POST['yby_press_order'];
-		$parent_raw = $_POST['yby_press_parent'];
-		if ( ! in_array( $status, self::statuses( $page ), true ) || ! preg_match( '/^-?[0-9]{1,9}$/D', $order ) || ! ctype_digit( $parent_raw ) ) { return new WP_Error( 'invalid_values', 'Invalid status, order or parent.' ); }
-		$parent = (int) $parent_raw;
-		if ( $id === $root ) {
-			if ( $parent !== (int) $page->post_parent ) { return new WP_Error( 'root_parent', 'The root parent cannot be changed here.' ); }
-		} elseif ( ! self::in_tree( $parent, $root, $by_id ) || self::in_tree( $parent, $id, $by_id ) ) {
-			return new WP_Error( 'invalid_parent', 'Choose an editable parent inside this tree, not a descendant.' );
-		}
-		$changes = array( 'ID' => $id );
-		foreach ( array( 'post_title' => $title, 'post_name' => $slug, 'post_status' => $status, 'menu_order' => (int) $order, 'post_parent' => $parent ) as $key => $value ) {
-			if ( (string) $page->$key !== (string) $value ) { $changes[$key] = $value; }
-		}
-		return count( $changes ) > 1 ? wp_update_post( wp_slash( $changes ), true ) : $id;
-	}
-
-	/** Inline quick edit stays on the same management screen. */
-	private static function quick_form( $page, $root, $by_id ) {
-		$id = (int) $page->ID;
-		echo '<details style="margin-top:5px"><summary style="cursor:pointer;color:#2271b1">Quick Edit</summary><form method="post" style="padding:8px 0">';
-		wp_nonce_field( 'yby_press_quick_' . $id, 'yby_press_quick_nonce' );
-		printf( '<input type="hidden" name="yby_press_edit_id" value="%d">', $id );
-		printf( '<p><label>Title <input class="regular-text" name="yby_press_title" value="%s"></label></p>', esc_attr( $page->post_title ) );
-		printf( '<p><label>Slug <input class="regular-text" name="yby_press_slug" value="%s"></label></p>', esc_attr( $page->post_name ) );
-		echo '<p><label>Status <select name="yby_press_status">';
-		foreach ( self::statuses( $page ) as $status ) {
+	public static function column_value( $column, $id ) {
+		if ( 'yby_press_url' === $column ) {
+			$link = 'publish' === get_post_status( $id ) ? get_permalink( $id ) : '';
+			echo $link ? '<a style="overflow-wrap:anywhere" href="' . esc_url( $link ) . '">' . esc_html( $link ) . '</a>' : '—';
+		} elseif ( 'yby_press_views' === $column ) {
+			echo esc_html( self::page_views( $id ) );
+		} elseif ( 'yby_press_status' === $column ) {
+			$status = get_post_status( $id );
 			$obj = get_post_status_object( $status );
-			printf( '<option value="%s"%s>%s</option>', esc_attr( $status ), selected( $page->post_status, $status, false ), esc_html( $obj ? $obj->label : $status ) );
+			echo esc_html( $obj ? $obj->label : $status );
 		}
-		echo '</select></label></p>';
-		if ( $id === $root ) {
-			printf( '<input type="hidden" name="yby_press_parent" value="%d">', $page->post_parent );
-		} else {
-			echo '<p><label>Parent <select name="yby_press_parent">';
-			foreach ( $by_id as $pid => $candidate ) {
-				if ( ! self::in_tree( $pid, $root, $by_id ) || self::in_tree( $pid, $id, $by_id ) ) { continue; }
-				printf( '<option value="%d"%s>%s (#%d)</option>', $pid, selected( (int) $page->post_parent, $pid, false ), esc_html( $candidate->post_title ), $pid );
-			}
-			echo '</select></label></p>';
-		}
-		printf( '<p><label>Order <input type="number" name="yby_press_order" value="%d" style="width:90px"></label></p>', $page->menu_order );
-		echo '<p class="description">Changing slug or parent may change the public URL.</p>';
-		submit_button( __( 'Update', 'yby-core' ), 'primary', 'yby_press_quick_save', false );
-		echo ' <button type="button" class="button" onclick="this.closest(&quot;details&quot;).open=false">Cancel</button></form></details>';
 	}
 
-	/** Render hierarchical table rows with independent optional columns. */
-	private static function render_node( $id, $by_id, $children, &$seen, $can_create, $root, $columns, $depth = 0 ) {
-		if ( isset( $seen[ $id ] ) || ! isset( $by_id[ $id ] ) ) { return; }
-		$seen[ $id ] = true;
-		$page = $by_id[ $id ];
-		$uri = $id === $root ? get_page_uri( $page ) : $page->post_name;
-		$path = $uri ? ( $id === $root ? '/' : '' ) . trim( $uri, '/' ) . '/' : __( '(slug not set)', 'yby-core' );
-		$title = $page->post_title ?: __( '(no title)', 'yby-core' );
-		$status = get_post_status_object( $page->post_status );
-		printf( '<tr><td><div style="padding-left:%dpx;%s">', min( $depth, 20 ) * 18, $depth ? 'border-left:1px solid #c3c4c7' : '' );
-		printf( '<strong>%s%s</strong> <span class="description">— %s</span>', $depth ? '↳ ' : '', esc_html( $path ), esc_html( $title ) );
-		echo '<div style="margin-top:5px">';
-		printf( '<a href="%s">%s</a>', esc_url( get_edit_post_link( $id, 'raw' ) ), esc_html__( 'Edit', 'yby-core' ) );
-		if ( $can_create ) {
-			printf( ' | <a href="%s">%s</a>', esc_url( self::new_page_url( $id ) ), esc_html__( 'Add Child', 'yby-core' ) );
+	public static function row_actions( $actions, $page ) {
+		if ( 'trash' !== $page->post_status && self::can_create() && current_user_can( 'edit_post', $page->ID ) && isset( self::scoped_pages()[ (int) $page->ID ] ) ) {
+			$actions['yby_press_child'] = '<a href="' . esc_url( self::new_page_url( $page->ID ) ) . '">Add Child</a>';
 		}
-		$public = 'publish' === $page->post_status;
-		$link = $public ? get_permalink( $id ) : get_preview_post_link( $id );
-		if ( $link ) {
-			printf( ' | <a href="%s">%s</a>', esc_url( $link ), esc_html( $public ? __( 'View', 'yby-core' ) : __( 'Preview', 'yby-core' ) ) );
-		}
-		echo '</div>';
-		self::quick_form( $page, $root, $by_id );
-		echo '</div></td>';
-		foreach ( $columns as $column ) {
-			if ( 'url' === $column ) {
-				$permalink = $public ? get_permalink( $id ) : '';
-				printf( '<td style="overflow-wrap:anywhere">%s</td>', $permalink ? '<a href="' . esc_url( $permalink ) . '">' . esc_html( $permalink ) . '</a>' : '—' );
-			} elseif ( 'views' === $column ) {
-				printf( '<td title="Existing site statistics only">%s</td>', esc_html( self::page_views( $id ) ) );
-			} elseif ( 'status' === $column ) {
-				printf( '<td>%s</td>', esc_html( $status ? $status->label : $page->post_status ) );
-			}
-		}
-		echo '</tr>';
-		foreach ( $children[ $id ] ?? array() as $child ) { self::render_node( $child, $by_id, $children, $seen, $can_create, $root, $columns, $depth + 1 ); }
-	}
-
-	/** Render the site-defined page association and native page tree. */
-	public static function render() {
-		if ( ! YBY_Module_Registry::is_enabled( 'press' ) || ! current_user_can( 'edit_pages' ) ) {
-			wp_die( esc_html__( 'You are not allowed to access this page.', 'yby-core' ) );
-			return;
-		}
-		$pages = self::editable_pages();
-		$by_id = $children = array();
-		foreach ( $pages as $page ) {
-			$by_id[ (int) $page->ID ] = $page;
-			$children[ (int) $page->post_parent ][] = (int) $page->ID;
-		}
-		$root = (int) get_option( self::OPTION, 0 );
-		$can_configure = current_user_can( 'manage_options' );
-		$can_create = self::can_create();
-		if ( isset( $_POST['yby_press_save'] ) ) {
-			if ( ! $can_configure ) { wp_die( esc_html__( 'You are not allowed to change this setting.', 'yby-core' ) ); return; }
-			check_admin_referer( 'yby_press_root_save' );
-			$raw = $_POST['yby_press_root'] ?? null;
-			if ( ! is_string( $raw ) || ! ctype_digit( $raw ) || ( '0' !== $raw && ! isset( $by_id[ (int) $raw ] ) ) ) {
-				wp_die( esc_html__( 'Select an existing editable page.', 'yby-core' ) );
-				return;
-			}
-			$root = (int) $raw;
-			update_option( self::OPTION, $root, false );
-		}
-		$notice = null;
-		if ( isset( $_POST['yby_press_columns_save'] ) ) {
-			check_admin_referer( 'yby_press_columns_save', 'yby_press_columns_nonce' );
-			$raw = $_POST['yby_press_columns'] ?? array();
-			$raw = is_array( $raw ) ? array_filter( $raw, 'is_string' ) : array();
-			update_user_option( get_current_user_id(), 'yby_press_columns', array_values( array_intersect( array( 'url', 'views', 'status' ), $raw ) ) );
-		}
-		if ( isset( $_POST['yby_press_quick_save'] ) ) {
-			$notice = self::quick_save( $by_id, $root );
-			$by_id = $children = array();
-			foreach ( self::editable_pages() as $page ) {
-				$by_id[ (int) $page->ID ] = $page;
-				$children[ (int) $page->post_parent ][] = (int) $page->ID;
-			}
-		}
-		$columns = self::columns();
-		echo '<div class="wrap"><h1 class="wp-heading-inline">Press</h1>';
-		if ( $can_create && isset( $by_id[ $root ] ) ) {
-			printf( ' <a class="page-title-action" href="%s">%s</a>', esc_url( self::new_page_url( $root ) ), esc_html__( 'Add Child Page', 'yby-core' ) );
-		} elseif ( $can_create && $can_configure ) {
-			printf( ' <a class="page-title-action" href="%s">%s</a>', esc_url( self::new_page_url() ), esc_html__( 'Create Root Page', 'yby-core' ) );
-		}
-		printf( ' <a class="page-title-action" href="%s">%s</a><hr class="wp-header-end">', esc_url( admin_url( 'edit.php?post_type=page' ) ), esc_html__( 'All Pages', 'yby-core' ) );
-		if ( null !== $notice ) {
-			printf( '<div class="notice %s"><p>%s</p></div>', is_wp_error( $notice ) ? 'notice-error' : 'notice-success', esc_html( is_wp_error( $notice ) ? $notice->get_error_message() : __( 'Page updated.', 'yby-core' ) ) );
-		}
-		if ( isset( $by_id[ $root ] ) ) {
-			echo '<details style="text-align:right;margin:8px 0"><summary style="cursor:pointer">Columns</summary><form method="post">';
-			wp_nonce_field( 'yby_press_columns_save', 'yby_press_columns_nonce' );
-			$labels = array( 'url' => 'URL', 'views' => 'Views', 'status' => 'Status' );
-			foreach ( $labels as $key => $label ) {
-				printf( '<label style="margin-right:12px"><input type="checkbox" name="yby_press_columns[]" value="%s"%s> %s</label>', esc_attr( $key ), checked( in_array( $key, $columns, true ), true, false ), esc_html( $label ) );
-			}
-			submit_button( __( 'Apply', 'yby-core' ), 'secondary', 'yby_press_columns_save', false );
-			echo '</form></details>';
-			$seen = array();
-			echo '<div class="card" style="max-width:none"><h2>' . esc_html( home_url( '/' ) ) . '</h2><div style="overflow-x:auto"><table class="widefat striped" style="table-layout:fixed"><thead><tr><th style="width:45%">Page structure</th>';
-			foreach ( $columns as $column ) { printf( '<th>%s</th>', esc_html( $labels[$column] ) ); }
-			echo '</tr></thead><tbody>';
-			self::render_node( $root, $by_id, $children, $seen, $can_create, $root, $columns );
-			echo '</tbody></table></div></div>';
-		} else {
-			echo '<p>' . esc_html__( 'No existing parent page is selected or accessible.', 'yby-core' ) . '</p>';
-			if ( $can_configure && $can_create ) {
-				echo '<p>' . esc_html__( 'Create a page in the native editor, save it, then return here and select it as the root.', 'yby-core' ) . '</p>';
-			}
-		}
-		if ( $can_configure ) {
-			echo '<form method="post" style="margin-top:16px">';
-			wp_nonce_field( 'yby_press_root_save' );
-			echo '<label for="yby-press-root">' . esc_html__( 'Existing parent page', 'yby-core' ) . '</label> ';
-			echo '<select id="yby-press-root" name="yby_press_root"><option value="0">' . esc_html__( 'Not selected', 'yby-core' ) . '</option>';
-			foreach ( $pages as $page ) {
-				printf( '<option value="%d"%s>%s (#%d)</option>', $page->ID, selected( $root, $page->ID, false ), esc_html( $page->post_title ), $page->ID );
-			}
-			echo '</select> ';
-			submit_button( __( 'Save', 'yby-core' ), 'secondary', 'yby_press_save', false );
-			echo '</form>';
-		}
-		echo '</div>';
+		return $actions;
 	}
 }

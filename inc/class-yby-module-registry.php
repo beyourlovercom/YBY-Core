@@ -86,7 +86,7 @@ class YBY_Module_Registry {
                 'default_enabled' => false,
                 'status' => 'ready',
                 'capability' => 'edit_pages',
-                'settings' => array( 'url' => 'edit.php?post_type=page&page=yby-press' ),
+                'settings' => array( 'url' => 'edit.php?post_type=page&yby_press=1' ),
             ),
             'landing_pages' => array(
                 'name' => 'Landing Pages',

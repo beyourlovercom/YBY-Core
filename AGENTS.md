@@ -20,6 +20,8 @@ Before accessing the admin UI, verify `007windows` reachability and the correct 
 - Never bundle site-specific content, assets or data in Andy Core; never seed brand pages, copy content across sites, or overwrite site-owned content during installation, upgrade, activation or module toggles.
 - Press V1 is limited to an optional, default-OFF module and a native Pages > Press entry. It may associate an existing local page selected by the site administrator; it must not prescribe or create pages, categories, URLs, frontend designs or media kits. Disabling the module hides the entry without deleting site data.
 
+- Native First: reuse WordPress/WooCommerce native admin screens, tables, editors, Quick Edit, permissions and Screen Options through supported hooks and filters. Do not duplicate mature native functionality without a documented necessity. Press is a filtered native Pages view, not a parallel content manager.
+
 ## Autonomous approved-scope workflow
 - In an Owner-approved bounded work package, investigate the relevant source, implement, run proportionate tests, fix failures, commit, push and prepare/update PR without repeated micro-approval.
 - Choose the available implementation provider based on complexity and validated access, not by a hard-coded model nickname. Do not require Codex Luna for every small code or documentation fix.
