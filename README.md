@@ -2,15 +2,15 @@
 
 Andy Core is the shared WordPress foundation plugin for managed websites.
 
-## v2.3.8 WWW manual-install candidate (2026-11-29)
+## v2.3.9 manual-install candidate (2026-12-03)
 
-- Product version: `2.3.8` (Verified native SMTP success callback compatibility; WWW manual installation only)
+- Product version: `2.3.9` (Optional default-OFF native Pages > Press entry; no site content migration)
 - Database version: `1.5.0`
 - Updater compatibility database version: `1.4.0`
-- Previous source version: `2.3.5`. No public Stable/Latest channel publication for this manual package. Historical v2.2.6 and v2.2.9 upgrade evidence remains below.
+- Previous source version: `2.3.8`. No public Stable/Latest channel publication for this manual package. Historical v2.2.6 and v2.2.9 upgrade evidence remains below.
 - GitHub main already integrated the U3D-proven signed Hostinger updater in PR #159; base exact main SHA `a580f97b7e1f324b684d15caf0ff179dfaba7781`.
 - `v2.2.10` is a **version-only branch change relative to integrated main**, not relative to v2.2.6 Stable. An eventual Stable rollout from v2.2.6 includes **all intervening main features**, including previously integrated Creator read-only code. Those features must be reviewed in the Stable change inventory before Production.
-- Signed release is made as an eight-file candidate via CI. Source main integration is complete. Publication requires Owner authorization; any site-specific install, auto ON, host Cron or business operations require their own separate authorization.
+- Signed release is made as an eight-file candidate via CI. Publication requires validated main integration and separate Owner authorization; any site-specific install, auto ON, host Cron or business operations require their own separate authorization.
 - Runtime database version `1.5.0`, updater compatibility marker `1.4.0`; plugin directory `yby-core/yby-core.php`; existing `YBY_*` and `yby_*` contracts unchanged.
 
 ## v2.2.10 Stable release scope
