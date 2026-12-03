@@ -70,6 +70,8 @@ if ( 'enabled' === $phase ) {
 	YBY_Press_Admin::render();
 	$html = ob_get_clean();
 	press_wp_assert( false !== strpos( $html, 'Synthetic Site Hub' ) && false !== strpos( $html, 'Synthetic Local Child' ), 'existing root and draft child editable' );
+	press_wp_assert( false !== strpos( $html, 'custom-site-hub/' ) && false !== strpos( $html, 'custom-child/' ) && false !== strpos( $html, 'Add Child Page' ), 'native slug tree and child creation entry' );
+	press_wp_assert( false !== has_action( 'load-post-new.php', array( 'YBY_Press_Admin', 'prepare_child_editor' ) ), 'native new-page hook registered' );
 	press_wp_assert( $fixture['hash'] === press_wp_snapshot(), 'enable and association do not change page rows' );
 	YBY_Module_Registry::save( $fixture['modules'] );
 	WP_CLI::success( 'PRESS_WP_ENABLED_PASS' );

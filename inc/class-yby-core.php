@@ -213,6 +213,7 @@ $this->loader->add_action( 'andy_core_register_modules', 'YBY_Business_OS_Module
 		$this->loader->add_action( 'admin_menu', $content_admin, 'add_admin_menu', 15 );
 		if ( YBY_Module_Registry::is_enabled( 'press' ) ) {
 			$this->loader->add_action( 'admin_menu', 'YBY_Press_Admin', 'add_admin_menu', 30, 0 );
+			$this->loader->add_action( 'load-post-new.php', 'YBY_Press_Admin', 'prepare_child_editor', 10, 0 );
 		}
 		$this->loader->add_action( 'admin_menu', $project_studio, 'add_admin_menu' );
 		$this->loader->add_action( 'admin_menu', $brand_os, 'add_admin_menu' );
