@@ -57,6 +57,7 @@ jobs:
           git archive v2.2.10 | tar -x -C "$site/wp-content/plugins/yby-core"
           php "$RUNNER_TEMP/wp-cli.phar" plugin activate yby-core --path="$site"
           grep -F 'Version:           2.2.10' "$site/wp-content/plugins/yby-core/yby-core.php"
+          ANDY_P0_SYNTHETIC_DB=1 YBY_PRESS_PHASE=seed php "$RUNNER_TEMP/wp-cli.phar" eval-file "$GITHUB_WORKSPACE/tests/press-framework-wordpress-mysql.php" --path="$site"
       - name: Upgrade same synthetic database to PR code
         shell: bash
         run: |
@@ -70,6 +71,18 @@ jobs:
           ANDY_P0_SYNTHETIC_DB=1 php "$RUNNER_TEMP/wp-cli.phar" eval-file "$GITHUB_WORKSPACE/tests/p0-connector-dbdelta-wordpress-mysql.php" --path="$site"
           if grep -E 'WordPress database error|PHP Fatal error' "$RUNNER_TEMP/p0-wp-debug.log"; then
             echo "P0 BLOCKED: WordPress errors during DB upgrade"
+            exit 1
+          fi
+      - name: Press native Pages entry and real data isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/p0-wordpress"
+          for phase in upgrade enabled disabled; do
+            ANDY_P0_SYNTHETIC_DB=1 YBY_PRESS_PHASE="$phase" php "$RUNNER_TEMP/wp-cli.phar" eval-file "$GITHUB_WORKSPACE/tests/press-framework-wordpress-mysql.php" --path="$site"
+          done
+          if grep -E 'WordPress database error|PHP Fatal error' "$RUNNER_TEMP/p0-wp-debug.log"; then
+            echo "P0 BLOCKED: Press framework emitted PHP/SQL error"
             exit 1
           fi
       - name: Synthetic Inquiry, Case ID and Ads attribution contract
