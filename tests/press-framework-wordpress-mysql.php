@@ -61,14 +61,14 @@ if ( 'enabled' === $phase ) {
 	press_wp_assert( in_array( YBY_Press_Admin::SLUG, array_column( $submenu['edit.php?post_type=page'] ?? array(), 2 ), true ), 'real native Pages submenu URL' );
 	update_option( YBY_Press_Admin::OPTION, (int) $fixture['root'], false );
 	$scope = YBY_Press_Admin::scoped_pages();
-	press_wp_assert( array_keys( $scope ) === array( (int) $fixture['child'] ), 'only descendants in real WordPress scope; root excluded' );
+	press_wp_assert( array_diff( array_keys( $scope ), array( (int) $fixture['root'], (int) $fixture['child'] ) ) === array() && count( $scope ) === 2, 'only root and child in real WordPress scope' );
 	$_GET = array( 'post_type' => 'page', 'yby_press' => '1' );
 	YBY_Press_Admin::load_view();
 	global $wp_query, $wp_the_query;
 	$wp_the_query = new WP_Query();
 	$wp_query = $wp_the_query;
 	$wp_query->query( array( 'post_type' => 'page', 'post_status' => array( 'publish', 'draft' ), 'posts_per_page' => -1 ) );
-	press_wp_assert( count( $wp_query->posts ) === 1 && wp_list_pluck( $wp_query->posts, 'ID' ) === array( (int) $fixture['child'] ), 'real main native Pages query scoped' );
+	press_wp_assert( count( $wp_query->posts ) === 2 && array_diff( wp_list_pluck( $wp_query->posts, 'ID' ), array( (int) $fixture['root'], (int) $fixture['child'] ) ) === array(), 'real main native Pages query scoped' );
 	$columns = apply_filters( 'manage_page_posts_columns', array( 'title' => 'Title' ) );
 	press_wp_assert( isset( $columns['title'], $columns['yby_press_url'], $columns['yby_press_views'], $columns['yby_press_status'] ), 'native column filter' );
 	$actions = apply_filters( 'page_row_actions', array( 'edit' => 'Edit', 'inline hide-if-no-js' => 'Quick Edit', 'trash' => 'Trash' ), $scope[(int)$fixture['child']] );

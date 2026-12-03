@@ -95,7 +95,7 @@ class YBY_Press_Admin {
 		) ) as $page ) { $all[ (int) $page->ID ] = $page; }
 		$scope = array();
 		foreach ( $all as $id => $page ) {
-			if ( $id !== $root && self::in_tree( $id, $root, $all ) && current_user_can( 'edit_post', $id ) ) { $scope[ $id ] = $page; }
+			if ( self::in_tree( $id, $root, $all ) && current_user_can( 'edit_post', $id ) ) { $scope[ $id ] = $page; }
 		}
 		return $cache[ $key ] = $scope;
 	}
@@ -153,16 +153,17 @@ class YBY_Press_Admin {
 		$query->set( 'post__in', $ids ?: array( 0 ) );
 	}
 
-	/** Present direct children as top-level rows in this view only; never write parents. */
+	/** Present an explicitly associated nested root as the top of this view only. */
 	public static function normalize_tree_root() {
 		global $wp_query;
 		if ( ! $wp_query || 'page' !== $wp_query->get( 'post_type' ) || 'menu_order title' !== $wp_query->get( 'orderby' ) ) { return; }
 		$root = (int) get_option( self::OPTION, 0 );
 		foreach ( $wp_query->posts as $index => $page ) {
-			if ( is_object( $page ) && $root && (int) $page->post_parent === $root ) {
+			if ( is_object( $page ) && (int) $page->ID === $root && (int) $page->post_parent !== 0 ) {
 				$copy = clone $page;
 				$copy->post_parent = 0;
 				$wp_query->posts[ $index ] = $copy;
+				break;
 			}
 		}
 	}
