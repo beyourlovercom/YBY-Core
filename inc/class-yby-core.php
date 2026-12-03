@@ -92,6 +92,7 @@ require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-update-control.php';
 require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-docs-runtime.php';
 require_once YBY_CORE_PLUGIN_DIR . 'admin/class-yby-admin.php';
 require_once YBY_CORE_PLUGIN_DIR . 'admin/class-yby-content-admin.php';
+require_once YBY_CORE_PLUGIN_DIR . 'admin/class-yby-press-admin.php';
 require_once YBY_CORE_PLUGIN_DIR . 'admin/class-yby-andy-os-navigation.php';
 require_once YBY_CORE_PLUGIN_DIR . 'admin/class-yby-andy-admin-shell-v22.php';
 require_once YBY_CORE_PLUGIN_DIR . 'admin/class-yby-inquiry-admin.php';
@@ -210,6 +211,9 @@ $this->loader->add_action( 'andy_core_register_modules', 'YBY_Business_OS_Module
 		$landing_enabled   = YBY_Module_Registry::is_enabled( 'landing_pages' );
 
 		$this->loader->add_action( 'admin_menu', $content_admin, 'add_admin_menu', 15 );
+		if ( YBY_Module_Registry::is_enabled( 'press' ) ) {
+			$this->loader->add_action( 'admin_menu', 'YBY_Press_Admin', 'add_admin_menu', 30, 0 );
+		}
 		$this->loader->add_action( 'admin_menu', $project_studio, 'add_admin_menu' );
 		$this->loader->add_action( 'admin_menu', $brand_os, 'add_admin_menu' );
 		if ( $social_enabled ) {

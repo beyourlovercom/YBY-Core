@@ -80,6 +80,14 @@ class YBY_Module_Registry {
                 'settings' => array( 'page' => 'yby-docs-os' ),
                 'storage' => array( 'option_key' => 'yby_docs_os_settings_v1', 'schema_version' => '1' ),
             ),
+            'press' => array(
+                'name' => 'Press',
+                'description' => 'Pages 下的可选 Press 管理入口；不创建或迁移网站内容。',
+                'default_enabled' => false,
+                'status' => 'ready',
+                'capability' => 'edit_pages',
+                'settings' => array( 'url' => 'edit.php?post_type=page&page=yby-press' ),
+            ),
             'landing_pages' => array(
                 'name' => 'Landing Pages',
                 'description' => '广告与 Campaign 独立落地页，公开路径固定为 /lp/{slug}。',

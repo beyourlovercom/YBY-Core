@@ -14,6 +14,12 @@ Before accessing the admin UI, verify `007windows` reachability and the correct 
   - **YBY Bottle / YBY Irrigation**: preserve established Windows Local-first workflows and local sync. Dev remains the environment-specific validation target for these sites until their Owner explicitly changes those projects' rules.
 - For a task shared across sites, run appropriate **Core unit/compatibility tests** independent of the site, then verify on each relevant site's chosen integration environment.
 
+## Owner P0 — generic framework and site-local content (2026-12-03)
+
+- Andy Core supplies only reusable framework and capabilities. Each site owns its pages, hierarchy, URLs, categories, frontend templates/styles, branding, logos, text, media and business data.
+- Never bundle site-specific content, assets or data in Andy Core; never seed brand pages, copy content across sites, or overwrite site-owned content during installation, upgrade, activation or module toggles.
+- Press V1 is limited to an optional, default-OFF module and a native Pages > Press entry. It may associate an existing local page selected by the site administrator; it must not prescribe or create pages, categories, URLs, frontend designs or media kits. Disabling the module hides the entry without deleting site data.
+
 ## Autonomous approved-scope workflow
 - In an Owner-approved bounded work package, investigate the relevant source, implement, run proportionate tests, fix failures, commit, push and prepare/update PR without repeated micro-approval.
 - Choose the available implementation provider based on complexity and validated access, not by a hard-coded model nickname. Do not require Codex Luna for every small code or documentation fix.
