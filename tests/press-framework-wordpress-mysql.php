@@ -4,7 +4,8 @@
  * Only the existing disposable P0 CI site may execute this fixture.
  */
 if ( ! defined( 'WP_CLI' ) || ! WP_CLI || '1' !== getenv( 'ANDY_P0_SYNTHETIC_DB' ) || 'http://127.0.0.1:18080' !== get_option( 'siteurl' ) ) {
-	exit( 'Disposable P0 CI only' );
+	fwrite( STDERR, 'Disposable P0 CI only' . PHP_EOL );
+	exit( 1 );
 }
 function press_wp_assert( $ok, $label ) {
 	if ( ! $ok ) { WP_CLI::error( 'PRESS_WP_FAIL ' . $label ); }
