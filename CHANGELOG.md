@@ -1,6 +1,6 @@
 ## v2.3.9 - 2026-12-03 (manual-install candidate)
 
-- Optional default-OFF native Pages > Press entry and site-local existing page association only.
+- Optional default-OFF native Pages > Press entry, site-local page tree and explicit native creation shortcuts. Optional URL/Views/Status columns and permission-checked in-page Quick Edit; views read only from a site-provided source.
 - No page creation, frontend styles, assets, URLs, content migration or database schema changes.
 - Preserve prior site data and modules; no automatic-update publication or site deployment.
 

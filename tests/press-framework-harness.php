@@ -25,7 +25,18 @@ function esc_html__( $s, $domain ) { return esc_html( $s ); }
 function __( $s, $domain ) { return $s; }
 function esc_url( $s ) { return esc_html( $s ); }
 function admin_url( $s ) { return '/wp-admin/' . $s; }
-function get_post_type_object( $type ) { return (object) array( 'cap' => (object) array( 'edit_posts' => 'edit_pages', 'create_posts' => 'edit_pages' ) ); }
+function get_user_option( $key ) { return $GLOBALS['press_test_columns'] ?? false; }
+function checked( $a, $b, $echo ) { return $a === $b ? ' checked="checked"' : ''; }
+function esc_attr( $s ) { return esc_html( $s ); }
+function apply_filters( $name, $value, ...$args ) { return $GLOBALS['press_test_views'] ?? $value; }
+function number_format_i18n( $value ) { return number_format( $value ); }
+function wp_unslash( $v ) { return $v; }
+function wp_slash( $v ) { return $v; }
+function sanitize_text_field( $v ) { return strip_tags( $v ); }
+function sanitize_title( $v ) { return strtolower( preg_replace( '/[^a-zA-Z0-9]+/', '-', $v ) ); }
+class WP_Error { public function __construct( $code, $message ) {} }
+function wp_update_post( $changes, $error ) { $GLOBALS['quick_changes'] = $changes; return $changes['ID']; }
+function get_post_type_object( $type ) { return (object) array( 'cap' => (object) array( 'edit_posts' => 'edit_pages', 'create_posts' => 'edit_pages', 'publish_posts' => 'publish_pages' ) ); }
 function add_query_arg( $args, $url ) { return $url . '&' . http_build_query( $args ); }
 function wp_create_nonce( $action ) { return 'nonce-' . $action; }
 function wp_verify_nonce( $nonce, $action ) { return $nonce === wp_create_nonce( $action ); }
@@ -40,12 +51,13 @@ function selected( $a, $b, $echo ) { return $a === $b ? ' selected="selected"' :
 function wp_nonce_field( $a ) { echo '<nonce>'; }
 function submit_button( ...$args ) { echo '<button>Save</button>'; }
 function wp_die( $s ) { throw new RuntimeException( $s ); }
-function check_admin_referer( $a ) { if ( empty( $GLOBALS['valid_nonce'] ) ) { wp_die( 'nonce' ); } }
+function check_admin_referer( $a, $field = '' ) { if ( empty( $GLOBALS['valid_nonce'] ) ) { wp_die( 'nonce' ); } }
 require dirname( __DIR__ ) . '/inc/class-yby-module-registry.php';
 require dirname( __DIR__ ) . '/admin/class-yby-press-admin.php';
 function ok( $v, $s ) { if ( ! $v ) { fwrite( STDERR, "FAIL: $s\n" ); exit( 1 ); } echo "PASS: $s\n"; }
 function render_press() { ob_start(); try { YBY_Press_Admin::render(); return ob_get_contents(); } finally { ob_end_clean(); } }
 function rejects() { try { render_press(); return false; } catch ( RuntimeException $e ) { return true; } }
+foreach ( $GLOBALS['pages'] as $p ) { $p->menu_order = 0; }
 $original = serialize( $GLOBALS['pages'] );
 ok( ! YBY_Module_Registry::is_enabled( 'press' ), 'fresh install defaults OFF' );
 YBY_Press_Admin::add_admin_menu();
@@ -72,7 +84,7 @@ $_POST = array();
 $GLOBALS['caps']['manage_options'] = false;
 $html = render_press();
 ok( strpos( $html, 'Local root' ) !== false && strpos( $html, 'Local child' ) !== false && strpos( $html, 'Unrelated' ) === false && strpos( $html, 'Restricted' ) === false, 'native hierarchy and per-page permissions' );
-ok( strpos( $html, 'local-root/' ) !== false && strpos( $html, 'local-child/' ) !== false && strpos( $html, 'local-grandchild/' ) !== false && substr_count( $html, 'border-left:1px' ) === 2, 'nested three-level native slug tree' );
+ok( strpos( $html, 'local-root/' ) !== false && strpos( $html, 'local-child/' ) !== false && strpos( $html, 'local-grandchild/' ) !== false && strpos( $html, 'padding-left:36px' ) !== false, 'nested three-level native slug tree' );
 ok( strpos( $html, 'Add Child Page' ) !== false && strpos( $html, 'yby_press_parent=2' ) !== false && strpos( $html, 'Preview' ) !== false, 'native child editor and preview links' );
 $GLOBALS['test_filters'] = array();
 $_GET = array( 'post_type' => 'page', 'yby_press_parent' => '2', 'yby_press_nonce' => wp_create_nonce( 'yby_press_child_2' ) );
@@ -92,6 +104,26 @@ $_GET = array( 'post_type' => 'page', 'yby_press_parent' => '2', 'yby_press_nonc
 YBY_Press_Admin::prepare_child_editor();
 ok( empty( $GLOBALS['test_filters'] ), 'reject invalid child nonce' );
 $_GET = array();
+ok( strpos( $html, 'Quick Edit' ) !== false && strpos( $html, '>URL</th>' ) !== false && strpos( $html, '>Views</th>' ) !== false && strpos( $html, '>Status</th>' ) !== false, 'optional columns and quick edit rendered' );
+$GLOBALS['press_test_columns'] = array( 'status', 'unknown' );
+ok( YBY_Press_Admin::columns() === array( 'status' ), 'column preferences allowlisted' );
+unset( $GLOBALS['press_test_columns'] );
+ok( YBY_Press_Admin::page_views( 2 ) === '—', 'unavailable views not fabricated' );
+$GLOBALS['press_test_views'] = 0;
+ok( YBY_Press_Admin::page_views( 2 ) === '0', 'actual zero views displayed' );
+unset( $GLOBALS['press_test_views'] );
+$map = array();
+foreach ( YBY_Press_Admin::editable_pages() as $p ) { $map[$p->ID] = $p; }
+$_POST = array( 'yby_press_edit_id' => '2', 'yby_press_title' => 'New title', 'yby_press_slug' => 'local-child', 'yby_press_status' => 'draft', 'yby_press_order' => '2', 'yby_press_parent' => '1' );
+ok( YBY_Press_Admin::quick_save( $map, 1 ) === 2 && $GLOBALS['quick_changes'] === array( 'ID' => 2, 'post_title' => 'New title', 'menu_order' => 2 ), 'quick edit changes only submitted changed fields' );
+$_POST['yby_press_status'] = 'publish';
+ok( YBY_Press_Admin::quick_save( $map, 1 ) instanceof WP_Error, 'publish permission enforced' );
+$_POST['yby_press_status'] = 'draft';
+$_POST['yby_press_parent'] = '5';
+ok( YBY_Press_Admin::quick_save( $map, 1 ) instanceof WP_Error, 'cycle rejected' );
+$_POST['yby_press_parent'] = '3';
+ok( YBY_Press_Admin::quick_save( $map, 1 ) instanceof WP_Error, 'outside tree parent rejected' );
+$_POST = array();
 $GLOBALS['caps']['edit_pages'] = false;
 ok( rejects(), 'non-editor denied direct access' );
 $GLOBALS['caps']['edit_pages'] = true;

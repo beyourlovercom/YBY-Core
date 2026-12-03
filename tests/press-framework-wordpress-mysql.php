@@ -73,6 +73,23 @@ if ( 'enabled' === $phase ) {
 	press_wp_assert( false !== strpos( $html, 'custom-site-hub/' ) && false !== strpos( $html, 'custom-child/' ) && false !== strpos( $html, 'Add Child Page' ), 'native slug tree and child creation entry' );
 	press_wp_assert( false !== has_action( 'load-post-new.php', array( 'YBY_Press_Admin', 'prepare_child_editor' ) ), 'native new-page hook registered' );
 	press_wp_assert( $fixture['hash'] === press_wp_snapshot(), 'enable and association do not change page rows' );
+	press_wp_assert( false !== strpos( $html, '>URL</th>' ) && false !== strpos( $html, '>Views</th>' ) && false !== strpos( $html, '>Status</th>' ) && false !== strpos( $html, 'Quick Edit' ), 'optional columns and quick edit on real WordPress' );
+	press_wp_assert( '—' === YBY_Press_Admin::page_views( $fixture['child'] ), 'no invented view count' );
+	$test_id = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'draft', 'post_title' => 'Temporary quick edit', 'post_parent' => $fixture['root'], 'post_content' => 'Preserve this content' ), true );
+	press_wp_assert( ! is_wp_error( $test_id ) && $test_id > 0, 'disposable quick edit fixture' );
+	$map = array();
+	foreach ( YBY_Press_Admin::editable_pages() as $page ) { $map[ (int) $page->ID ] = $page; }
+	$_POST = array( 'yby_press_edit_id' => (string) $test_id, 'yby_press_title' => 'Updated temporary draft', 'yby_press_slug' => 'updated-temporary-draft', 'yby_press_status' => 'draft', 'yby_press_order' => '7', 'yby_press_parent' => (string) $fixture['root'] );
+	$_REQUEST['yby_press_quick_nonce'] = wp_create_nonce( 'yby_press_quick_' . $test_id );
+	$result = YBY_Press_Admin::quick_save( $map, (int) $fixture['root'] );
+	$updated = get_post( $test_id );
+	press_wp_assert( ! is_wp_error( $result ) && 'Updated temporary draft' === $updated->post_title && 'updated-temporary-draft' === $updated->post_name && 7 === (int) $updated->menu_order && 'Preserve this content' === $updated->post_content, 'quick edit native save preserves body' );
+	$_POST['yby_press_parent'] = (string) $test_id;
+	press_wp_assert( is_wp_error( YBY_Press_Admin::quick_save( $map, (int) $fixture['root'] ) ), 'quick edit rejects hierarchy cycle' );
+	$_POST = array();
+	wp_delete_post( $test_id, true );
+	press_wp_assert( $fixture['hash'] === press_wp_snapshot(), 'quick edit leaves original pages untouched' );
+
 	YBY_Module_Registry::save( $fixture['modules'] );
 	WP_CLI::success( 'PRESS_WP_ENABLED_PASS' );
 	return;
