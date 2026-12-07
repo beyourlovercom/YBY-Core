@@ -444,7 +444,7 @@ class YBY_Connector {
 			$data['wp_user_id'] = (int) $user->ID;
 			$data['user_login'] = (string) $user->user_login;
 			$affiliate = affwp_get_affiliate_by( 'user_id', (int) $user->ID );
-			if ( is_wp_error( $affiliate ) && 'affiliate_not_found' !== $affiliate->get_error_code() ) return self::error_response( self::provider_unavailable(), $request );
+			if ( self::affiliate_lookup_failed( $affiliate ) ) return self::error_response( self::provider_unavailable(), $request );
 			$affiliate_id = self::affiliate_id_from_object( $affiliate );
 			if ( null !== $affiliate_id && $affiliate_id > 0 ) { $data['affiliate_id'] = $affiliate_id; $data['affiliate_status'] = (string) $affiliate->status; }
 		}
@@ -639,7 +639,8 @@ class YBY_Connector {
 			return $provider_failure( 'PROVIDER_READBACK_FAILED', 'New Affiliate display name read-back failed.' );
 		}
 		$affiliate = function_exists( 'affwp_get_affiliate_by' ) ? affwp_get_affiliate_by( 'user_id', (int) $user->ID ) : false;
-		if ( is_wp_error( $affiliate ) ) { if ( $reuse_verified && 'affiliate_not_found' !== $affiliate->get_error_code() ) return $provider_failure( 'PROVIDER_READ_FAILED', 'Affiliate lookup failed; no account was created.' ); $affiliate = false; }
+		if ( $reuse_verified && self::affiliate_lookup_failed( $affiliate ) ) return $provider_failure( 'PROVIDER_READ_FAILED', 'Affiliate lookup failed; no account was created.' );
+		if ( is_wp_error( $affiliate ) ) { $affiliate = false; }
 		$created_affiliate = false;
 		if ( ! empty( $input['strict_create'] ) && $affiliate && ! $created_user ) {
 			return $conflict_failure( 'AFFILIATE_CONFLICT', 'An Affiliate already exists for this WordPress user.' );
@@ -841,6 +842,15 @@ class YBY_Connector {
 	private static function normalize_coupon_code( $code ) { $code = trim( (string) $code ); return function_exists( 'wc_strtolower' ) ? wc_strtolower( $code ) : strtolower( $code ); }
 	private static function find_coupon_by_normalized_code( $display_code ) { if ( ! function_exists( 'wc_get_coupon_id_by_code' ) ) { return false; } $id = wc_get_coupon_id_by_code( self::normalize_coupon_code( $display_code ) ); return $id ? new WC_Coupon( (int) $id ) : false; }
 	private static function woocommerce_coupon_ready() { return self::provider_available( 'woocommerce' ) && class_exists( 'WC_Coupon' ) && function_exists( 'wc_get_coupon_id_by_code' ); }
+
+	/**
+	 * AffiliateWP 2.37.x returns invalid_affiliate_field when the fixed user_id
+	 * lookup has no row. A database error or unknown provider error is not absence.
+	 */
+	private static function affiliate_lookup_failed( $affiliate ) {
+		global $wpdb;
+		return ! empty( $wpdb->last_error ) || ( is_wp_error( $affiliate ) && ! in_array( $affiliate->get_error_code(), array( 'affiliate_not_found', 'invalid_affiliate_field' ), true ) );
+	}
 
 	private static function affiliate_id_from_object( $affiliate ) {
 		if ( ! is_object( $affiliate ) ) { return null; }
