@@ -442,9 +442,11 @@ class YBY_Connector {
 		$data = array( 'available' => ! $user );
 		if ( $user && ! empty( $user->ID ) ) {
 			$data['wp_user_id'] = (int) $user->ID;
+			$data['user_login'] = (string) $user->user_login;
 			$affiliate = affwp_get_affiliate_by( 'user_id', (int) $user->ID );
+			if ( self::affiliate_lookup_failed( $affiliate ) ) return self::error_response( self::provider_unavailable(), $request );
 			$affiliate_id = self::affiliate_id_from_object( $affiliate );
-			if ( null !== $affiliate_id && $affiliate_id > 0 ) { $data['affiliate_id'] = $affiliate_id; }
+			if ( null !== $affiliate_id && $affiliate_id > 0 ) { $data['affiliate_id'] = $affiliate_id; $data['affiliate_status'] = (string) $affiliate->status; }
 		}
 		return new WP_REST_Response( array( 'ok' => true, 'contract_version' => self::CONTRACT_VERSION, 'request_id' => self::request_id(), 'connection_key' => self::request_header( $request, 'X-YBY-Connection-Key' ), 'data' => $data ), 200 );
 	}
@@ -568,6 +570,19 @@ class YBY_Connector {
 	}
 
 	private static function provision_affiliate( $input ) {
+		if ( 'reuse_verified' !== ( $input['existing_account_policy'] ?? '' ) ) return self::provision_affiliate_locked( $input );
+		// Serialize connector reuse by WP user across different KOL IDs. The DB session
+		// releases the lock on disconnect; fail closed if the provider cannot acquire it.
+		global $wpdb;
+		$lock = 'yby_aff_' . substr( hash( 'sha256', $wpdb->prefix . ':' . $input['expected_wp_user_id'] ), 0, 48 );
+		if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $lock ) ) ) {
+			return new WP_Error( 'PROVISION_IN_PROGRESS', 'WordPress user provisioning is busy; retry safely.', array( 'status' => 409, 'retryable' => true ) );
+		}
+		try { return self::provision_affiliate_locked( $input ); }
+		finally { $wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) ); }
+	}
+
+	private static function provision_affiliate_locked( $input ) {
 		$connection = $input['connection_key']; $kol = $input['erp_kol_id'];
 		$owner_hash = self::provision_lease_owner();
 		$reservation = YBY_Connector_Affiliate_Bindings::reserve( $connection, $kol, $owner_hash );
@@ -589,6 +604,8 @@ class YBY_Connector {
 			}
 		}
 		$user = get_user_by( 'email', $input['email'] ); $created_user = false;
+		$reuse_verified = 'reuse_verified' === ( $input['existing_account_policy'] ?? '' );
+		if ( $reuse_verified && ( ! $user || (int) $user->ID !== $input['expected_wp_user_id'] || strcasecmp( (string) $user->user_email, $input['email'] ) !== 0 ) ) { return $conflict_failure( 'PROVIDER_IDENTITY_MISMATCH', 'The verified WordPress user no longer matches this email.' ); }
 		if ( ! empty( $input['strict_create'] ) && $user ) {
 			$existing_affiliate = function_exists( 'affwp_get_affiliate_by' ) ? affwp_get_affiliate_by( 'user_id', (int) $user->ID ) : false;
 			if ( is_wp_error( $existing_affiliate ) ) { $existing_affiliate = false; }
@@ -622,6 +639,7 @@ class YBY_Connector {
 			return $provider_failure( 'PROVIDER_READBACK_FAILED', 'New Affiliate display name read-back failed.' );
 		}
 		$affiliate = function_exists( 'affwp_get_affiliate_by' ) ? affwp_get_affiliate_by( 'user_id', (int) $user->ID ) : false;
+		if ( $reuse_verified && self::affiliate_lookup_failed( $affiliate ) ) return $provider_failure( 'PROVIDER_READ_FAILED', 'Affiliate lookup failed; no account was created.' );
 		if ( is_wp_error( $affiliate ) ) { $affiliate = false; }
 		$created_affiliate = false;
 		if ( ! empty( $input['strict_create'] ) && $affiliate && ! $created_user ) {
@@ -650,18 +668,18 @@ class YBY_Connector {
 		if ( ! $affiliate || null === $affiliate_id || $affiliate_id < 1 ) { return $provider_failure( 'PROVIDER_READBACK_FAILED', 'Affiliate read-back failed.' ); }
 		$other = YBY_Connector_Affiliate_Bindings::by_affiliate( $connection, $affiliate_id );
 		if ( $other && (int) $other['erp_kol_id'] !== $kol ) { YBY_Connector_Affiliate_Bindings::release( $connection, $kol, $owner_hash ); return new WP_Error( 'AFFILIATE_ID_CONFLICT', 'Affiliate is already bound to another ERP KOL.', array( 'status' => 409, 'retryable' => false ) ); }
-		if ( 'pending' === (string) $affiliate->status ) {
+		if ( 'pending' === (string) $affiliate->status && ( ! $reuse_verified || $created_affiliate ) ) {
 			// ERP-created affiliates must be approved even when AffiliateWP auto-registers
 			// them as pending during wp_insert_user(). Never re-enable inactive/rejected accounts.
 			if ( ! function_exists( 'affwp_set_affiliate_status' ) || ! YBY_Connector_Affiliate_Bindings::renew( $connection, $kol, $owner_hash ) || ! affwp_set_affiliate_status( $affiliate_id, 'active' ) ) {
 				return $provider_failure( 'PROVIDER_WRITE_FAILED', 'ERP affiliate automatic approval failed.' );
 			}
-		} elseif ( 'active' !== (string) $affiliate->status ) {
+		} elseif ( 'active' !== (string) $affiliate->status && ( ! $reuse_verified || $created_affiliate ) ) {
 			return $provider_failure( 'PROVIDER_READBACK_FAILED', 'ERP affiliate is not active; non-pending status was preserved.' );
 		}
+		$expected_status = $reuse_verified && ! $created_affiliate ? (string) $affiliate->status : 'active';
 		$affiliate = affwp_get_affiliate( $affiliate_id );
-		$expected_status = 'active';
-		if ( ! $affiliate || self::affiliate_id_from_object( $affiliate ) !== $affiliate_id || $expected_status !== (string) $affiliate->status ) { return $provider_failure( 'PROVIDER_READBACK_FAILED', 'Affiliate provider read-back did not match.' ); }
+		if ( ! $affiliate || self::affiliate_id_from_object( $affiliate ) !== $affiliate_id || ( $reuse_verified && (int) $affiliate->user_id !== (int) $user->ID ) || $expected_status !== (string) $affiliate->status ) { return $provider_failure( 'PROVIDER_READBACK_FAILED', 'Affiliate provider read-back did not match.' ); }
 		$slug_result = self::erp_slug_result( $input, $user, $affiliate_id, true );
 		if ( is_wp_error( $slug_result ) ) {
 			YBY_Connector_Affiliate_Bindings::release( $connection, $kol, $owner_hash );
@@ -746,7 +764,9 @@ class YBY_Connector {
 			if ( 'active' !== (string) ( $input['requested_affiliate_status'] ?? '' ) || (int) $binding['erp_kol_id'] !== (int) $input['erp_kol_id'] || strcasecmp( (string) $user->user_email, (string) $input['email'] ) !== 0 ) {
 				return new WP_Error( 'PROVIDER_IDENTITY_MISMATCH', 'ERP binding and WordPress identity differ.', array( 'status' => 409, 'retryable' => false ) );
 			}
-			if ( 'pending' === (string) $affiliate->status ) {
+			$reuse_verified = 'reuse_verified' === ( $input['existing_account_policy'] ?? '' );
+			if ( $reuse_verified && (int) $user->ID !== $input['expected_wp_user_id'] ) { return new WP_Error( 'PROVIDER_IDENTITY_MISMATCH', 'The bound WordPress user differs from the verified user.', array( 'status' => 409, 'retryable' => false ) ); }
+			if ( ! $reuse_verified && 'pending' === (string) $affiliate->status ) {
 				if ( ! function_exists( 'affwp_set_affiliate_status' ) || ! affwp_set_affiliate_status( $affiliate_id, 'active' ) ) {
 					return self::provider_failure( 'PROVIDER_WRITE_FAILED', 'ERP-bound Affiliate pending approval failed.' );
 				}
@@ -822,6 +842,15 @@ class YBY_Connector {
 	private static function normalize_coupon_code( $code ) { $code = trim( (string) $code ); return function_exists( 'wc_strtolower' ) ? wc_strtolower( $code ) : strtolower( $code ); }
 	private static function find_coupon_by_normalized_code( $display_code ) { if ( ! function_exists( 'wc_get_coupon_id_by_code' ) ) { return false; } $id = wc_get_coupon_id_by_code( self::normalize_coupon_code( $display_code ) ); return $id ? new WC_Coupon( (int) $id ) : false; }
 	private static function woocommerce_coupon_ready() { return self::provider_available( 'woocommerce' ) && class_exists( 'WC_Coupon' ) && function_exists( 'wc_get_coupon_id_by_code' ); }
+
+	/**
+	 * AffiliateWP 2.37.x returns invalid_affiliate_field when the fixed user_id
+	 * lookup has no row. A database error or unknown provider error is not absence.
+	 */
+	private static function affiliate_lookup_failed( $affiliate ) {
+		global $wpdb;
+		return ! empty( $wpdb->last_error ) || ( is_wp_error( $affiliate ) && ! in_array( $affiliate->get_error_code(), array( 'affiliate_not_found', 'invalid_affiliate_field' ), true ) );
+	}
 
 	private static function affiliate_id_from_object( $affiliate ) {
 		if ( ! is_object( $affiliate ) ) { return null; }
@@ -923,8 +952,10 @@ class YBY_Connector {
 			( count( $body ) === count( $strict ) && ! array_diff( $strict, array_keys( $body ) ) && ! array_diff( array_keys( $body ), $strict ) )
 			|| ( count( $body ) === count( $strict_with_slug ) && ! array_diff( $strict_with_slug, array_keys( $body ) ) && ! array_diff( array_keys( $body ), $strict_with_slug ) )
 		);
+		$reuse_fields = array_merge( $required, array( 'existing_account_policy', 'expected_wp_user_id' ) );
+		$is_reuse = is_array( $body ) && count( $body ) === count( $reuse_fields ) && ! array_diff( $reuse_fields, array_keys( $body ) ) && ! array_diff( array_keys( $body ), $reuse_fields ) && 'reuse_verified' === $body['existing_account_policy'] && is_int( $body['expected_wp_user_id'] ) && $body['expected_wp_user_id'] > 0;
 		$is_legacy = is_array( $body ) && count( $body ) === count( $required ) && ! array_diff( $required, array_keys( $body ) ) && ! array_diff( array_keys( $body ), $required );
-		if ( ( ! $is_legacy && ! $is_strict ) || 'active' !== (string) $body['requested_affiliate_status'] ) { return self::validation_error(); }
+		if ( ( ! $is_legacy && ! $is_strict && ! $is_reuse ) || 'active' !== (string) $body['requested_affiliate_status'] ) { return self::validation_error(); }
 		if ( $is_strict && ( ! is_string( $body['existing_account_policy'] ) || 'reject' !== $body['existing_account_policy'] || ! self::valid_wordpress_password( $body['password'] ) ) ) { return self::validation_error(); }
 		foreach ( array( 'email', 'display_name', 'preferred_username', 'requested_affiliate_status', 'payment_email' ) as $field ) { if ( ! isset( $body[ $field ] ) || ! is_scalar( $body[ $field ] ) ) { return self::validation_error(); } }
 		$kol = $body['erp_kol_id'];
@@ -935,6 +966,7 @@ class YBY_Connector {
 		if ( '' === $display || strlen( $display ) > 120 || '' === $username ) { return self::validation_error(); }
 		$input = array( 'connection_key' => self::request_header( $request, 'X-YBY-Connection-Key' ), 'erp_kol_id' => (int) $kol, 'email' => strtolower( $email ), 'display_name' => $display, 'preferred_username' => $username, 'requested_affiliate_status' => 'active', 'payment_email' => strtolower( $payment ) );
 		if ( $is_strict ) { $input['strict_create'] = true; $input['password'] = $body['password']; $input['existing_account_policy'] = 'reject'; }
+		if ( $is_reuse ) { $input['existing_account_policy'] = 'reuse_verified'; $input['expected_wp_user_id'] = $body['expected_wp_user_id']; }
 		if ( $defer ) { if ( ! $is_strict ) return self::validation_error(); $input['defer_welcome'] = true; }
 		if ( array_key_exists( 'affiliate_url_slug', $body ) ) {
 			$slug = $body['affiliate_url_slug'];
