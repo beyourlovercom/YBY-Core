@@ -1,3 +1,8 @@
+## v2.3.10 - 2026-12-07 (manual-install candidate)
+
+- Package merged #329 only: signed existing WordPress user reuse, missing affiliate creation, exact readback and duplicate protection.
+- Preserve existing login, password, roles and affiliate status. Distinguish missing affiliate from database/provider failure. No database version bump, automatic update channel publication or site deployment.
+
 ## v2.3.9 - 2026-12-03 (manual-install candidate)
 
 - Optional default-OFF native Pages > Press filtered view with local root association, native Quick Edit, bulk actions and Screen Options, optional URL/Views/Status columns and explicit child editor shortcuts. Views read only from a site-provided source.
