@@ -33,6 +33,14 @@ check($c::valid_transition('no','yes','yes',false),'rollback permitted even if n
 check(!$c::valid_transition('yes','yes','no',true),'stale form rejected');
 check(!$c::valid_transition('bogus','no','no',true),'malformed target rejected');
 $GLOBALS['option']='yes';$c::register();check(in_array('after_setup_theme',$GLOBALS['hooks'],true),'register after theme loading');
+if (in_array('--legacy', $argv, true)) {
+    // Model an unchanged child-theme loader defining the existing provider first.
+    function byl_cart_v2_activation_option(string $host,string $env):?string{return 'legacy';}
+    $n=count($GLOBALS['hooks']);$c::load();
+    check(!$c::loaded(),'legacy provider detected; Commerce does not load a second module');
+    check(count($GLOBALS['hooks'])===$n,'legacy conflict registers no Cart hooks');
+    exit(0);
+}
 $c::load();check($c::loaded(),'provider loads once');
 check(byl_cart_v2_activation_option('local.beyourlover.com','staging')===$c::OPTION,'plugin owns Local activation');
 check(byl_cart_v2_activation_option('www.beyourlover.com','production')===null,'plugin cannot activate WWW');

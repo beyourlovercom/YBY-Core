@@ -207,7 +207,9 @@ final class Andy_Commerce_Observation_Mode {
             echo '<div class="notice notice-error"><p>模式已保存，但审计写入失败；停止后续切换并检查数据库。</p></div>';
         }
         self::render_panel();
-        Andy_Commerce_Local_Cart_Provider::render_panel();
+        if (class_exists('Andy_Commerce_Local_Cart_Provider', false)) {
+            Andy_Commerce_Local_Cart_Provider::render_panel();
+        }
         Andy_Commerce_Observation_Diagnostics::render();
         echo '</div>';
     }
