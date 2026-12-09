@@ -26,6 +26,8 @@ define( 'ANDY_COMMERCE_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 require_once ANDY_COMMERCE_PLUGIN_DIR . 'includes/class-andy-commerce-observation-mode.php';
 require_once ANDY_COMMERCE_PLUGIN_DIR . 'includes/class-andy-commerce-observation-diagnostics.php';
 Andy_Commerce_Observation_Mode::register();
+require_once ANDY_COMMERCE_PLUGIN_DIR . 'includes/class-andy-commerce-local-cart-provider.php';
+Andy_Commerce_Local_Cart_Provider::register();
 if ( Andy_Commerce_Observation_Mode::is_observing() ) {
     return;
 }
