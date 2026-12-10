@@ -1,9 +1,10 @@
 <?php
-/** Local-only Cart V2 ownership handoff. No Commerce transaction runtime. */
+/** Cart V2 ownership handoff release candidate. No Commerce transaction runtime. */
 defined('ABSPATH') || exit;
 
 final class Andy_Commerce_Local_Cart_Provider {
     const OPTION = 'andy_commerce_local_cart_v2_enabled';
+    const WWW_OPTION = 'andy_commerce_cart_v2_www_enabled';
     const ACTION = 'andy_commerce_local_cart_v2_toggle';
     const GUARD = 'BYL_CART_V2_COMMERCE_HANDOFF_V1';
     private static $loaded = false;
@@ -14,6 +15,16 @@ final class Andy_Commerce_Local_Cart_Provider {
             && 'local.beyourlover.com' === wp_parse_url(home_url('/'), PHP_URL_HOST)
             && 'staging' === wp_get_environment_type()
             && 'shoptimizer-child-theme' === get_stylesheet();
+    }
+    /** Separate WWW release gate. Never changes the existing Commerce runtime mode. */
+    public static function activation_option(): ?string {
+        if (self::is_local()) return self::OPTION;
+        if (function_exists('home_url') && function_exists('wp_get_environment_type')
+            && function_exists('get_stylesheet')
+            && 'www.beyourlover.com' === wp_parse_url(home_url('/'), PHP_URL_HOST)
+            && 'production' === wp_get_environment_type()
+            && 'shoptimizer-child-theme' === get_stylesheet()) return self::WWW_OPTION;
+        return null;
     }
     private static function module_dir(): string {
         return dirname(__DIR__) . '/modules/local-cart-v2';
@@ -28,18 +39,20 @@ final class Andy_Commerce_Local_Cart_Provider {
         return defined(self::GUARD) && true === constant(self::GUARD);
     }
     // Called by the paired child-theme loader AFTER it declares the guard.
-    // Missing option, missing files, non-Local host, or non-OBSERVE all preserve legacy.
+    // Missing option, missing files, unapproved host, or non-OBSERVE all preserve legacy.
     public static function selected(): bool {
-        return self::is_local()
+        $option = self::activation_option();
+        return $option !== null
             && Andy_Commerce_Observation_Mode::is_observing()
             && self::guard_installed()
             && self::ready()
-            && 'yes' === get_option(self::OPTION, 'no');
+            && 'yes' === get_option($option, 'no');
     }
     public static function register(): void {
-        if (!self::is_local() || !Andy_Commerce_Observation_Mode::is_observing()) return;
+        if (self::activation_option() === null || !Andy_Commerce_Observation_Mode::is_observing()) return;
         add_action('after_setup_theme', array(__CLASS__, 'load'), 0);
-        if (is_admin()) {
+        // Existing Local admin controls remain Local-only. WWW rollout is an explicit release action.
+        if (self::is_local() && is_admin()) {
             add_action('admin_post_' . self::ACTION, array(__CLASS__, 'handle_toggle'));
         }
     }
