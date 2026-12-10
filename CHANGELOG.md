@@ -1,3 +1,9 @@
+## v2.3.11 - 2026-12-10 (manual-install candidate)
+
+- Return verified AffiliateWP custom promotion URLs in the signed ERP snapshot (#332).
+- Enforce data-free plugin archives and validate zero inquiry rows on a genuinely clean WordPress installation. Preserve existing-site inquiry and notification data on updates.
+- New website template/clone deployments must independently verify empty inquiry tables before opening traffic. No automatic purge or database schema change.
+
 ## v2.3.10 - 2026-12-07 (manual-install candidate)
 
 - Package merged #329 only: signed existing WordPress user reuse, missing affiliate creation, exact readback and duplicate protection.
