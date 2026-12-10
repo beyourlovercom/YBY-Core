@@ -3,15 +3,16 @@ declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
 
 /**
- * BYL Cart V2 — Local-only Andy Commerce provider; reused Shoptimizer adapter.
+ * BYL Cart V2 — Andy Commerce release candidate; reused Shoptimizer adapter.
  * Upstream: main eb9f945f4b2b64c2de2e99c9085851512c7db749.
- * Off by default; WWW and all non-Local environments are excluded.
+ * Off by default; Local and WWW use independent activation options.
  * Old Dev, unrelated sites, and Checkout remain excluded.
  * Native Woo Store API remains the only cart mutation/totals authority.
  */
 /** Select an explicit, site-local activation option; never inherit Local activation on WWW. */
 function byl_cart_v2_activation_option(string $host, string $environment): ?string {
     if ($host === 'local.beyourlover.com' && $environment === 'staging') return Andy_Commerce_Local_Cart_Provider::OPTION;
+    if ($host === 'www.beyourlover.com' && $environment === 'production') return Andy_Commerce_Local_Cart_Provider::WWW_OPTION;
     return null;
 }
 function byl_local_cart_v2_runtime_enabled(): bool {
