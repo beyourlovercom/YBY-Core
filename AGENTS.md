@@ -56,3 +56,7 @@ When a shared document conflicts with a site-specific, newer Owner-approved rule
 - China Mac and US Mac mini may inspect Ads reports, audit, code and plan read-only; no live Ads write from either Mac. The current Google Ads API/Windsor connector for irrigation must never be repurposed to another advertiser account without authorization.
 - For each write, verify customer ID and campaign ID, read existing settings, perform only the explicitly approved minimal change, read back the persisted result, and log the evidence in the relevant project GitHub issue. Do not restart READY computers or Chrome.
 - This rule changes the **execution device only**, not approval gates: budget increases, reactivations and broad/production-impacting changes still require explicit Owner approval.
+
+## New-site inquiry data boundary (2026-12-10)
+
+Andy Core packages are code-only. Fresh websites must start with zero inherited inquiries; run the read-only new-site inquiry gate before traffic. Existing-site upgrades preserve all real inquiries and notification data. Never automatically purge on activation, upgrade, reinstall or domain change. See docs/inquiry/NEW-SITE-INQUIRY-DATA-CONTRACT.md.

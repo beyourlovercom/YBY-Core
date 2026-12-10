@@ -45,6 +45,19 @@ jobs:
           wp core version --path="$RUNNER_TEMP/wordpress"
           php -v
           mysql --version
+      - name: Validate clean installation has zero inquiry records
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/wordpress"
+          mkdir -p "$site/wp-content/plugins/yby-core"
+          git archive HEAD | tar -x -C "$site/wp-content/plugins/yby-core"
+          wp plugin activate yby-core --path="$site"
+          wp eval-file "$GITHUB_WORKSPACE/tests/inquiry-empty-site-wordpress.php" --path="$site"
+          wp plugin deactivate yby-core --path="$site"
+          # Reset this disposable test database only, before exercising the old release upgrade.
+          wp db reset --yes --path="$site"
+          rm -rf "$site/wp-content/plugins/yby-core"
+          wp core install --path="$site" --url=http://validation.test --title=Validation --admin_user=admin --admin_password=validation-only --admin_email=admin@example.test --skip-email
       - name: Install v1.5.0 baseline and seed synthetic Leads
         run: |
           set -euo pipefail

@@ -2,6 +2,12 @@
 
 Andy Core is the shared WordPress foundation plugin for managed websites.
 
+## v2.3.11 manual-install candidate (2026-12-10)
+
+- Product version: `2.3.11` (AffiliateWP referral URL snapshot and inquiry data-free package gates)
+- Database version: `1.5.0`; Updater compatibility database version: `1.4.0`.
+- Fresh installations start with empty inquiry tables; existing-site upgrades preserve live inquiries. A cloned database is not a fresh installation. See [new-site inquiry data contract](docs/inquiry/NEW-SITE-INQUIRY-DATA-CONTRACT.md).
+
 ## v2.3.10 manual-install candidate (2026-12-07)
 
 - Product version: `2.3.10` (verified existing WordPress AffiliateWP reuse; #329)
