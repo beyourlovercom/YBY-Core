@@ -2,12 +2,12 @@
 // Source contract only. This is not a WordPress or live Local UAT.
 define('ABSPATH', __DIR__);
 $GLOBALS['host']='local.beyourlover.com'; $GLOBALS['env']='staging'; $GLOBALS['theme']='shoptimizer-child-theme';
-$GLOBALS['mode']=true; $GLOBALS['option']='no'; $GLOBALS['hooks']=[];
+$GLOBALS['mode']=true; $GLOBALS['option']='no'; $GLOBALS['www_option']='no'; $GLOBALS['hooks']=[];
 function home_url($path='/'){return 'https://'.$GLOBALS['host'].$path;}
 function wp_parse_url($url,$part){return parse_url($url,$part);}
 function wp_get_environment_type(){return $GLOBALS['env'];}
 function get_stylesheet(){return $GLOBALS['theme'];}
-function get_option($key,$default=false){return $key==='andy_commerce_local_cart_v2_enabled'?$GLOBALS['option']:$default;}
+function get_option($key,$default=false){return $key==='andy_commerce_local_cart_v2_enabled'?$GLOBALS['option']:($key==='andy_commerce_cart_v2_www_enabled'?$GLOBALS['www_option']:$default);}
 function is_admin(){return false;}
 function add_action($name,$callback,$priority=10,$args=1){$GLOBALS['hooks'][]=$name;}
 function add_filter($name,$callback,$priority=10,$args=1){$GLOBALS['hooks'][]=$name;}
@@ -32,6 +32,15 @@ check($c::valid_transition('yes','no','no',true),'valid enable');
 check($c::valid_transition('no','yes','yes',false),'rollback permitted even if not ready');
 check(!$c::valid_transition('yes','yes','no',true),'stale form rejected');
 check(!$c::valid_transition('bogus','no','no',true),'malformed target rejected');
+$GLOBALS['host']='www.beyourlover.com';$GLOBALS['env']='production';$GLOBALS['option']='yes';
+check(!$c::selected(),'WWW default off even with Local on');
+$GLOBALS['www_option']='yes';$GLOBALS['option']='no';
+check($c::selected(),'WWW independent explicit opt-in');
+$GLOBALS['mode']=false;check(!$c::selected(),'WWW never changes existing Commerce mode');
+$GLOBALS['mode']=true;$GLOBALS['www_option']='no';check(!$c::selected(),'WWW rollback default off');
+$GLOBALS['host']='local.beyourlover.com';$GLOBALS['env']='staging';$GLOBALS['www_option']='yes';
+check(!$c::selected(),'Local does not inherit WWW option');
+$GLOBALS['www_option']='no';
 $GLOBALS['option']='yes';$c::register();check(in_array('after_setup_theme',$GLOBALS['hooks'],true),'register after theme loading');
 if (in_array('--legacy', $argv, true)) {
     // Model an unchanged child-theme loader defining the existing provider first.
@@ -43,6 +52,6 @@ if (in_array('--legacy', $argv, true)) {
 }
 $c::load();check($c::loaded(),'provider loads once');
 check(byl_cart_v2_activation_option('local.beyourlover.com','staging')===$c::OPTION,'plugin owns Local activation');
-check(byl_cart_v2_activation_option('www.beyourlover.com','production')===null,'plugin cannot activate WWW');
+check(byl_cart_v2_activation_option('www.beyourlover.com','production')===$c::WWW_OPTION,'separate WWW activation option');
 $n=count($GLOBALS['hooks']);$c::load();check(count($GLOBALS['hooks'])===$n,'no duplicate hooks');
 $GLOBALS['option']='no';check(!$c::selected(),'rollback selects legacy on next request');
