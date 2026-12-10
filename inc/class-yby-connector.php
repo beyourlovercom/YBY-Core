@@ -1190,7 +1190,19 @@ class YBY_Connector {
 		$id = self::affiliate_id_from_object( $affiliate );
 		$user_id = isset( $affiliate->user_id ) ? $affiliate->user_id : 0;
 		$user = $user_id && function_exists( 'get_userdata' ) ? get_userdata( $user_id ) : false;
-		return array( 'affiliate_id' => $id, 'user_id' => $user_id, 'username' => $user ? (string) $user->user_login : null, 'display_name' => $user ? (string) $user->display_name : (string) ( $affiliate->name ?? '' ), 'email' => $user ? (string) $user->user_email : null, 'status' => (string) ( $affiliate->status ?? '' ), 'rate' => function_exists( 'affwp_get_affiliate_rate' ) ? affwp_get_affiliate_rate( $affiliate ) : null, 'rate_type' => function_exists( 'affwp_get_affiliate_rate_type' ) ? affwp_get_affiliate_rate_type( $affiliate ) : null, 'payment_email' => function_exists( 'affwp_get_affiliate_payment_email' ) ? affwp_get_affiliate_payment_email( $affiliate ) : null, 'registered_at' => self::provider_date( $affiliate->date_registered ?? null ), 'provider_modified_at' => self::provider_date( $affiliate->date_modified ?? null ) );
+		$link_fields = array();
+		if ( $id && $user && function_exists( 'affwp_get_affiliate_referral_url' ) ) {
+			$slug = function_exists( 'affwp_get_affiliate_meta' ) ? (string) affwp_get_affiliate_meta( $id, 'custom_slug', true ) : '';
+			$addon = '' !== $slug ? self::erp_slug_addon() : false;
+			// Never guess a link when the stored custom slug cannot be verified.
+			if ( '' === $slug || ( $addon && (int) $addon->get_affiliate_id_from_slug( $slug ) === (int) $id ) ) {
+				$url = affwp_get_affiliate_referral_url( array( 'affiliate_id' => $id, 'format' => '' !== $slug ? 'slug' : 'username' ) );
+				if ( is_string( $url ) && 'https' === parse_url( $url, PHP_URL_SCHEME ) && parse_url( $url, PHP_URL_HOST ) === parse_url( home_url( '/' ), PHP_URL_HOST ) ) {
+					$link_fields = array( 'affiliate_url_slug' => '' !== $slug ? $slug : (string) $user->user_login, 'affiliate_referral_url' => $url );
+				}
+			}
+		}
+		return array_merge( $link_fields, array( 'affiliate_id' => $id, 'user_id' => $user_id, 'username' => $user ? (string) $user->user_login : null, 'display_name' => $user ? (string) $user->display_name : (string) ( $affiliate->name ?? '' ), 'email' => $user ? (string) $user->user_email : null, 'status' => (string) ( $affiliate->status ?? '' ), 'rate' => function_exists( 'affwp_get_affiliate_rate' ) ? affwp_get_affiliate_rate( $affiliate ) : null, 'rate_type' => function_exists( 'affwp_get_affiliate_rate_type' ) ? affwp_get_affiliate_rate_type( $affiliate ) : null, 'payment_email' => function_exists( 'affwp_get_affiliate_payment_email' ) ? affwp_get_affiliate_payment_email( $affiliate ) : null, 'registered_at' => self::provider_date( $affiliate->date_registered ?? null ), 'provider_modified_at' => self::provider_date( $affiliate->date_modified ?? null ) ) );
 	}
 
 	private static function referral_item( $referral ) {

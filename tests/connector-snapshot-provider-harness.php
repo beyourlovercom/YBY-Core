@@ -12,6 +12,10 @@ function is_wp_error( $value ) { return $value instanceof WP_Error; }
 function wp_json_encode( $value ) { return json_encode( $value ); }
 function absint( $value ) { return abs( (int) $value ); }
 function get_userdata( $id ) { return (object) array( 'user_login' => 'user' . $id, 'display_name' => 'User ' . $id, 'user_email' => 'u' . $id . '@example.test' ); }
+function affwp_get_affiliate_meta( $id, $key, $single ) { return 1 === (int) $id ? 'custom-one' : ''; }
+function affwp_update_affiliate_meta( $id, $key, $value ) { throw new RuntimeException('Snapshot must never write metadata'); }
+function affiliatewp_custom_affiliate_slugs() { return (object) array('base' => new class { public function check($slug) { return 'custom-one' === $slug; } public function get_affiliate_id_from_slug($slug) { return 'custom-one' === $slug ? 1 : 0; } }); }
+function affwp_get_affiliate_referral_url( $args ) { return 'https://example.test/ref/' . ('slug' === $args['format'] ? 'custom-one' : 'user12') . '/'; }
 function affwp_get_affiliate_rate( $affiliate ) { return (string) $affiliate->rate; }
 function affwp_get_affiliate_rate_type( $affiliate ) { return (string) $affiliate->rate_type; }
 function affwp_get_affiliate_payment_email( $affiliate ) { return (string) $affiliate->payment_email; }
@@ -68,9 +72,11 @@ require_once dirname( __DIR__ ) . '/inc/class-yby-connector.php';
 
 $aff = YBY_Connector::snapshot( 'affiliates', new SnapshotProviderRequest( array( 'limit'=>'1' ) ) );
 provider_assert( 1 === count($aff['items']) && 1 === $aff['items'][0]['affiliate_id'] && 'user11' === $aff['items'][0]['username'], 'Affiliate mapping must preserve provider/user facts.' );
+provider_assert( 'https://example.test/ref/custom-one/' === $aff['items'][0]['affiliate_referral_url'] && 'custom-one' === $aff['items'][0]['affiliate_url_slug'], 'Snapshot must use native custom slug URL.' );
 provider_assert( null !== $aff['next_cursor'], 'Affiliate first page must return a cursor.' );
 $aff2 = YBY_Connector::snapshot( 'affiliates', new SnapshotProviderRequest( array( 'limit'=>'1','cursor'=>$aff['next_cursor'] ) ) );
 provider_assert( 2 === $aff2['items'][0]['affiliate_id'], 'Affiliate cursor must advance the provider offset.' );
+provider_assert( 'https://example.test/ref/user12/' === $aff2['items'][0]['affiliate_referral_url'], 'Native username URL fallback must be returned for ordinary affiliates.' );
 $cross = YBY_Connector::snapshot( 'referrals', new SnapshotProviderRequest( array( 'cursor'=>$aff['next_cursor'] ) ) );
 provider_assert( is_wp_error($cross) && 'VALIDATION_FAILED' === $cross->code, 'Cursor must not cross resources.' );
 $ref = YBY_Connector::snapshot( 'referrals', new SnapshotProviderRequest() );
