@@ -49,8 +49,11 @@ class YBY_Lead_Notification_Admin {
             echo '<div class="notice notice-info"><p>' . esc_html( $notice ) . '</p></div>';
         }
         $recipient = YBY_Config::get_lead_notification_primary_recipient_email();
-        if ( ! is_email( $recipient ) ) {
+        if ( ! YBY_Lead_Notification_Outbox::mail_isolation_active() && ! is_email( $recipient ) ) {
             echo '<div class="notice notice-error"><p>询盘主通知收件人地址无效。</p></div>';
+        }
+        if ( YBY_Lead_Notification_Outbox::mail_isolation_active() ) {
+            echo '<div class="notice notice-info inline"><p>测试环境：询盘邮件已主动禁发，询盘记录正常保留。</p></div>';
         }
         $pending = YBY_Lead_Notification_Outbox::actionable_count();
         $missing = YBY_Lead_Notification_Outbox::unqueued_count();
@@ -58,12 +61,12 @@ class YBY_Lead_Notification_Admin {
         echo '<p><strong>需关注任务：</strong>' . esc_html( (string) $pending )
            . '。SMTP accepted 仅代表邮件服务接受，并非收件箱最终送达。</p>';
         $filter = isset( $_GET['mail_status'] ) ? sanitize_key( wp_unslash( $_GET['mail_status'] ) ) : '';
-        $allowed = array( '', 'pending', 'processing', 'smtp_accepted', 'failed', 'exhausted', 'ignored' );
+        $allowed = array( '', 'pending', 'processing', 'smtp_accepted', 'failed', 'exhausted', 'ignored', 'environment_blocked' );
         if ( ! in_array( $filter, $allowed, true ) ) { $filter = ''; }
         $url = admin_url( 'admin.php?page=andy-core-leads&tab=mail_delivery' );
         echo '<p><label for="mail-status">状态：</label><select id="mail-status" onchange="window.location.href=this.value">';
         $labels = array( '' => '全部', 'pending' => '待发送', 'processing' => '执行中/需核对',
-            'smtp_accepted' => 'SMTP 已接受', 'failed' => '失败待重试', 'exhausted' => '重试次数耗尽', 'ignored' => '已忽略' );
+            'smtp_accepted' => 'SMTP 已接受', 'failed' => '失败待重试', 'exhausted' => '重试次数耗尽', 'environment_blocked' => '测试环境已拦截', 'ignored' => '已忽略' );
         foreach ( $labels as $key => $label ) {
             $link = add_query_arg( 'mail_status', $key, $url );
             echo '<option value="' . esc_url( $link ) . '"' . selected( $filter, $key, false ) . '>'
@@ -77,13 +80,13 @@ class YBY_Lead_Notification_Admin {
             $lead_id = (int) $row['lead_id'];
             $detail = admin_url( 'admin.php?page=andy-core-leads&tab=leads&lead_id=' . $lead_id );
             echo '<tr><td><a href="' . esc_url( $detail ) . '">' . esc_html( $row['case_id'] ) . '</a></td>'
-                . '<td>' . esc_html( $row['status'] ) . '</td>'
+                . '<td>' . esc_html( 'environment_blocked' === $row['status'] ? '测试环境已拦截' : $row['status'] ) . '</td>'
                 . '<td>' . esc_html( (string) $row['attempts'] ) . '/' . esc_html( (string) YBY_Lead_Notification_Outbox::MAX_ATTEMPTS ) . '</td>'
                 . '<td>' . esc_html( $row['recipient_email'] ) . '</td>'
                 . '<td>' . esc_html( $row['last_error_code'] ) . '</td>'
                 . '<td>' . esc_html( (string) $row['next_retry_at'] ) . '</td>'
                 . '<td>' . esc_html( $row['updated_at'] ) . '</td><td>';
-            if ( in_array( $row['status'], array( 'failed', 'exhausted' ), true ) ) {
+            if ( ! YBY_Lead_Notification_Outbox::mail_isolation_active() && in_array( $row['status'], array( 'failed', 'exhausted' ), true ) ) {
                 echo '<form method="post" action="' . esc_url( $url ) . '">';
                 wp_nonce_field( 'yby_mail_retry_' . $lead_id, 'yby_mail_retry_nonce' );
                 echo '<input type="hidden" name="yby_mail_retry_lead_id" value="' . esc_attr( (string) $lead_id ) . '">';

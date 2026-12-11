@@ -84,6 +84,10 @@ jobs:
         run: |
           set -euo pipefail
           wp eval-file "$GITHUB_WORKSPACE/tests/lead-notification-admin-wordpress-smoke.php" --path="$RUNNER_TEMP/wordpress"
+      - name: Test-environment inquiry isolation (no real transport)
+        run: |
+          set -euo pipefail
+          WP_ENVIRONMENT_TYPE=local wp eval-file "$GITHUB_WORKSPACE/tests/lead-notification-environment-wordpress-mysql.php" --path="$RUNNER_TEMP/wordpress"
       - name: Andy OS genuine WordPress admin route validation
         run: |
           set -euo pipefail
