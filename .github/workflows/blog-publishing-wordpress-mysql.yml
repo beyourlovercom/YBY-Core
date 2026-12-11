@@ -44,7 +44,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/wp-cli.phar" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
           site="$RUNNER_TEMP/blog-wordpress"
           wp() { php "$RUNNER_TEMP/wp-cli.phar" --path="$site" "$@"; }
-          wp core download --version=6.6.2
+          wp core download --version=6.9.4
           wp config create --dbname=blog_validation --dbuser=blog_ci --dbpass=synthetic-only --dbhost=127.0.0.1 --skip-check
           wp core install --url=https://blog-validation.test --title=BlogSynthetic --admin_user=admin --admin_password=synthetic-only --admin_email=admin@example.test --skip-email
           wp option update permalink_structure '/blog/%postname%/'
@@ -53,4 +53,6 @@ jobs:
           wp plugin activate yby-core
           wp plugin install seo-by-rank-math --version=1.0.275 --activate
           wp plugin get seo-by-rank-math --fields=name,status,version
+          wp plugin is-active seo-by-rank-math
+          wp eval 'echo "Fixture home: ".home_url("/")."; Rank Math: ".(defined("RANK_MATH_VERSION") ? RANK_MATH_VERSION : "inactive").PHP_EOL;'
           wp eval-file "$GITHUB_WORKSPACE/tests/blog-publishing-wordpress-mysql.php"

@@ -1,6 +1,6 @@
 <?php
 /** Disposable WordPress/MySQL + actual Rank Math plugin. No production egress. */
-if ( ! defined( 'WP_CLI' ) || ! WP_CLI || 'https://blog-validation.test/' !== home_url( '/' ) ) {
+if ( ! defined( 'WP_CLI' ) || ! WP_CLI || 'blog-validation.test' !== wp_parse_url( home_url( '/' ), PHP_URL_HOST ) ) {
     exit( 8 );
 }
 function blog_ci_check( $ok, $label ) {
