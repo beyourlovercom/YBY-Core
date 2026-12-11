@@ -12,6 +12,7 @@ function blog_ci_check( $ok, $label ) {
 }
 blog_ci_check( defined( 'RANK_MATH_VERSION' ) && '1.0.275' === RANK_MATH_VERSION, 'Actual Rank Math 1.0.275 active' );
 blog_ci_check( YBY_Connector::save( array( 'enabled' => true, 'connection_key' => 'blog-validation.test', 'key_id' => 'blog-ci' ) ), 'Synthetic HMAC configuration' );
+global $secret;
 $secret = YBY_Connector::generate_secret();
 blog_ci_check( is_string( $secret ) && strlen( $secret ) >= 32, 'Synthetic encrypted key' );
 $_SERVER['HTTPS'] = 'on';
@@ -35,10 +36,10 @@ function blog_ci_request( $action, $body, $idem = '', $invalid = false ) {
 }
 $identity = array( 'title' => 'Synthetic integration article', 'slug' => 'synthetic-integration-article' );
 $disabled = blog_ci_request( 'preview', $identity );
-blog_ci_check( 'BLOG_DISABLED' === ( $disabled['code'] ?? '' ), 'Default off' );
+blog_ci_check( 'BLOG_DISABLED' === ( $disabled['code'] ?? '' ), 'Default off: ' . ( $disabled['code'] ?? 'unexpected success' ) );
 define( 'YBY_ERP_BLOG_ENABLED', true );
 $invalid = blog_ci_request( 'preview', $identity, '', true );
-blog_ci_check( 'AUTH_INVALID' === ( $invalid['code'] ?? '' ), 'Invalid HMAC rejected' );
+blog_ci_check( 'AUTH_INVALID' === ( $invalid['code'] ?? '' ), 'Invalid HMAC rejected: ' . ( $invalid['code'] ?? 'unexpected success' ) );
 $author = get_user_by( 'login', 'admin' );
 wp_set_current_user( $author->ID );
 $category = wp_insert_term( 'Synthetic category', 'category' );
