@@ -1,0 +1,56 @@
+name: ERP Blog Publishing Disposable WordPress MySQL
+
+on:
+  pull_request:
+    paths:
+      - 'inc/class-yby-blog-*.php'
+      - 'inc/class-yby-connector*.php'
+      - 'tests/blog-publishing-wordpress-mysql.php'
+      - '.github/workflows/blog-publishing-wordpress-mysql.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  blog-rankmath-mysql:
+    runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: blog_validation
+          MYSQL_USER: blog_ci
+          MYSQL_PASSWORD: synthetic-only
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, gd
+          coverage: none
+      - name: Install disposable WordPress and Rank Math
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/wp-cli.phar" https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          site="$RUNNER_TEMP/blog-wordpress"
+          wp() { php "$RUNNER_TEMP/wp-cli.phar" --path="$site" "$@"; }
+          wp core download --version=6.6.2
+          wp config create --dbname=blog_validation --dbuser=blog_ci --dbpass=synthetic-only --dbhost=127.0.0.1 --skip-check
+          wp core install --url=https://blog-validation.test --title=BlogSynthetic --admin_user=admin --admin_password=synthetic-only --admin_email=admin@example.test --skip-email
+          wp option update permalink_structure '/blog/%postname%/'
+          mkdir -p "$site/wp-content/plugins/yby-core"
+          git archive HEAD | tar -x -C "$site/wp-content/plugins/yby-core"
+          wp plugin activate yby-core
+          wp plugin install seo-by-rank-math --version=1.0.275 --activate
+          wp plugin get seo-by-rank-math --fields=name,status,version
+          wp eval-file "$GITHUB_WORKSPACE/tests/blog-publishing-wordpress-mysql.php"
