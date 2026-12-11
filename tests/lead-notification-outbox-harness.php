@@ -17,6 +17,7 @@ function wp_schedule_single_event( $when, $hook, $args ) { if ( ! empty( $GLOBAL
 function wp_next_scheduled( $hook ) { return false; }
 function wp_schedule_event( $when, $schedule, $hook ) { return true; }
 function current_user_can( $cap ) { return true; }
+function wp_get_environment_type() { return $GLOBALS['mail_environment'] ?? 'production'; }
 function get_current_user_id() { return 1; }
 function sanitize_text_field( $value ) { return strip_tags( $value ); }
 function wp_clear_scheduled_hook( $hook, $args ) {
@@ -200,3 +201,39 @@ expect_outbox( 4 === $GLOBALS['sent_count'], 'Ignored notification never sends a
 expect_outbox( ! YBY_Lead_Notification_Outbox::ignore_notification( 101, 'in flight' ), 'Processing record cannot be ignored' );
 expect_outbox( ! YBY_Lead_Notification_Outbox::ignore_notification( 102, 'delivered' ), 'SMTP accepted record cannot be ignored' );
 echo "LEAD_NOTIFICATION_OUTBOX_OFFLINE_PASS 32 assertions\n";
+$GLOBALS['payload_fail'] = false;
+$GLOBALS['mail_environment'] = 'local';
+$before_sent = $GLOBALS['sent_count'];
+$before_cron = count( $GLOBALS['cron_events'] );
+$wpdb->leads[104] = array_merge( $lead, array( 'custom_fields' => '{}' ) );
+$blocked = YBY_Lead_Notification_Outbox::enqueue_and_attempt( $lead, array( 'lead_id' => 104, 'case_id' => 'C-104', 'status' => 'received' ) );
+expect_outbox( 'environment_blocked' === $blocked['status'], 'Local records an intentional non-send' );
+expect_outbox( 'environment_send_disabled' === $wpdb->receipts[104]['last_error_code'], 'Distinct reason code' );
+expect_outbox( 0 === $wpdb->receipts[104]['attempts'], 'Local never increments transport attempts' );
+expect_outbox( $before_sent === $GLOBALS['sent_count'], 'Local never invokes provider' );
+expect_outbox( $before_cron === count( $GLOBALS['cron_events'] ), 'Local does not schedule a mail retry' );
+expect_outbox( 'environment_blocked' === end( $wpdb->activities )['new_value'], 'Isolation audit is persisted' );
+YBY_Lead_Notification_Outbox::retry(104);
+expect_outbox( $before_sent === $GLOBALS['sent_count'], 'Blocked receipt never resends' );
+expect_outbox( ! YBY_Lead_Notification_Outbox::request_manual_retry(104), 'Manual retry blocked in local' );
+$wpdb->receipts[105] = array_merge( $wpdb->receipts[104], array( 'lead_id' => 105, 'status' => 'failed', 'attempts' => 1, 'last_error_code' => 'mail_send_failed' ) );
+$wpdb->leads[105] = $wpdb->leads[104];
+YBY_Lead_Notification_Outbox::retry(105);
+expect_outbox( 'failed' === $wpdb->receipts[105]['status'] && 1 === $wpdb->receipts[105]['attempts'], 'Historical failure remains unchanged' );
+expect_outbox( ! YBY_Lead_Notification_Outbox::request_manual_retry(105), 'Failed historical receipt cannot be manually retried locally' );
+expect_outbox( $before_sent === $GLOBALS['sent_count'], 'Historical failure never resends locally' );
+$GLOBALS['mail_environment'] = 'development';
+expect_outbox( YBY_Lead_Notification_Outbox::mail_isolation_active(), 'Development blocked by default' );
+$GLOBALS['mail_environment'] = 'staging';
+expect_outbox( YBY_Lead_Notification_Outbox::mail_isolation_active(), 'Staging blocked by default' );
+define( 'YBY_CORE_ALLOW_TEST_INQUIRY_MAIL', true );
+expect_outbox( ! YBY_Lead_Notification_Outbox::mail_isolation_active(), 'Explicit staging opt-in' );
+$GLOBALS['mail_environment'] = 'development';
+expect_outbox( ! YBY_Lead_Notification_Outbox::mail_isolation_active(), 'Explicit development opt-in' );
+$GLOBALS['mail_environment'] = 'local';
+expect_outbox( YBY_Lead_Notification_Outbox::mail_isolation_active(), 'Local cannot be overridden' );
+$GLOBALS['mail_environment'] = 'production';
+expect_outbox( ! YBY_Lead_Notification_Outbox::mail_isolation_active(), 'Production unchanged' );
+YBY_Lead_Notification_Outbox::retry(104);
+expect_outbox( $before_sent === $GLOBALS['sent_count'], 'Moving to production does not resend a blocked receipt' );
+echo "LEAD_NOTIFICATION_ENV_ISOLATION_OFFLINE_PASS 18 assertions\n";

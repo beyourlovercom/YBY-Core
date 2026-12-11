@@ -8,6 +8,44 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
  */
 class YBY_Lead_Notification_Outbox {
     const MAX_ATTEMPTS = 4;
+    /**
+     * Local always isolates inquiry mail. Development/staging may explicitly opt in
+     * via a boolean wp-config constant. Production retains its existing behavior.
+     */
+    public static function mail_isolation_active() {
+        $environment = function_exists( 'wp_get_environment_type' ) ? wp_get_environment_type() : 'production';
+        if ( 'local' === $environment ) { return true; }
+        return in_array( $environment, array( 'development', 'staging' ), true )
+            && ! ( defined( 'YBY_CORE_ALLOW_TEST_INQUIRY_MAIL' ) && true === YBY_CORE_ALLOW_TEST_INQUIRY_MAIL );
+    }
+    /** Persist an intentional non-send, without incrementing attempts or calling a provider. */
+    private static function block_pending_for_environment( $lead_id ) {
+        global $wpdb;
+        if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+            return array( 'status' => self::status( $lead_id ), 'error_code' => 'isolation_receipt_write_failed' );
+        }
+        $now = current_time( 'mysql' );
+        $changed = $wpdb->update( self::table_name(), array(
+            'status' => 'environment_blocked', 'last_error_code' => 'environment_send_disabled',
+            'next_retry_at' => null, 'claimed_at' => null, 'updated_at' => $now,
+        ), array( 'lead_id' => $lead_id, 'status' => 'pending', 'attempts' => 0 ) );
+        if ( 1 !== (int) $changed ) {
+            $wpdb->query( 'ROLLBACK' );
+            // Never relabel a historical failure, accepted or uncertain receipt.
+            return array( 'status' => self::status( $lead_id ), 'error_code' => 'environment_send_disabled' );
+        }
+        $audit = $wpdb->insert( YBY_Database::activities_table_name(), array(
+            'lead_id' => $lead_id, 'activity_type' => 'email_notification',
+            'content' => 'environment_send_disabled', 'new_value' => 'environment_blocked',
+            'created_by' => 0, 'created_at' => $now,
+        ), array( '%d', '%s', '%s', '%s', '%d', '%s' ) );
+        if ( false === $audit || false === $wpdb->query( 'COMMIT' ) ) {
+            $wpdb->query( 'ROLLBACK' );
+            return array( 'status' => self::status( $lead_id ), 'error_code' => 'isolation_receipt_write_failed' );
+        }
+        wp_clear_scheduled_hook( 'yby_lead_notification_retry', array( $lead_id ) );
+        return array( 'status' => 'environment_blocked', 'error_code' => 'environment_send_disabled' );
+    }
     public static function table_name() {
         global $wpdb;
         return $wpdb->prefix . 'yby_lead_notifications';
@@ -53,6 +91,9 @@ class YBY_Lead_Notification_Outbox {
         global $wpdb;
         $lead_id = isset( $result['lead_id'] ) ? (int) $result['lead_id'] : 0;
         $now = current_time( 'mysql' );
+        if ( self::mail_isolation_active() ) {
+            return self::block_pending_for_environment( $lead_id );
+        }
         $claim = $wpdb->query( $wpdb->prepare(
             "UPDATE " . self::table_name() . " SET status = 'processing', attempts = attempts + 1,
              recipient_email = %s,
@@ -170,6 +211,16 @@ class YBY_Lead_Notification_Outbox {
         // Manual requeue may succeed while wp_schedule_single_event() fails.
         // A row is atomically claimed by attempt(); even two workers cannot send twice.
         $grace = wp_date( 'Y-m-d H:i:s', time() - 300 );
+        if ( self::mail_isolation_active() ) {
+            // Recover only never-attempted pending rows; keep historical failures visible.
+            $ids = $wpdb->get_col( $wpdb->prepare(
+                "SELECT lead_id FROM " . self::table_name() .
+                " WHERE status = 'pending' AND attempts = 0 AND updated_at <= %s ORDER BY updated_at ASC LIMIT 20",
+                $grace
+            ) );
+            foreach ( (array) $ids as $lead_id ) { self::retry( (int) $lead_id ); }
+            return;
+        }
         $ids = $wpdb->get_col( $wpdb->prepare(
             "SELECT lead_id FROM " . self::table_name() .
             " WHERE attempts < %d AND (
@@ -237,7 +288,7 @@ class YBY_Lead_Notification_Outbox {
     /** Schedule an explicit resend only for a confirmed failed/exhausted receipt. */
     public static function request_manual_retry( $lead_id ) {
         global $wpdb;
-        if ( ! current_user_can( 'andy_core_settings_manage' ) || $lead_id < 1 ) { return false; }
+        if ( self::mail_isolation_active() || ! current_user_can( 'andy_core_settings_manage' ) || $lead_id < 1 ) { return false; }
         $changed = $wpdb->query( $wpdb->prepare(
             "UPDATE " . self::table_name() . " SET status = 'pending',
              attempts = 0, next_retry_at = NULL, claimed_at = NULL,
@@ -255,7 +306,7 @@ class YBY_Lead_Notification_Outbox {
     public static function list_recent( $status = '', $limit = 100 ) {
         global $wpdb;
         if ( ! YBY_Database::notification_table_exists() ) { return array(); }
-        $allowed = array( 'pending', 'processing', 'smtp_accepted', 'failed', 'exhausted' );
+        $allowed = array( 'pending', 'processing', 'smtp_accepted', 'failed', 'exhausted', 'ignored', 'environment_blocked' );
         $limit = max( 1, min( 100, (int) $limit ) );
         if ( in_array( $status, $allowed, true ) ) {
             return (array) $wpdb->get_results( $wpdb->prepare(
