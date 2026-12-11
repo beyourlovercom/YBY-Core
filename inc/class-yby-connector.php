@@ -1405,7 +1405,7 @@ class YBY_Connector {
 			foreach ( $endpoint['providers'] as $provider ) { if ( ! self::provider_available( $provider ) ) { $provider_missing = true; break; } }
 			if ( $provider_missing ) { $endpoint['status'] = 'Provider Missing'; $endpoint['available'] = false; }
 			elseif ( '/affiliates/welcome/send' === $endpoint['path'] && 'Ready' === $connector_status && ( ! YBY_Connector_Affiliate_Welcome::center_enabled() || ! YBY_Connector_Affiliate_Welcome::ready() ) ) { $endpoint['status'] = 'Not Available'; $endpoint['available'] = false; }
-			elseif ( 0 === strpos( $endpoint['path'], '/blog/' ) && ! YBY_Blog_ERP_Contract::enabled() ) { $endpoint['status'] = 'Not Available'; $endpoint['available'] = false; }
+			elseif ( 'Ready' === $connector_status && 0 === strpos( $endpoint['path'], '/blog/' ) && ! YBY_Blog_ERP_Contract::enabled() ) { $endpoint['status'] = 'Not Available'; $endpoint['available'] = false; }
 			elseif ( 'Ready' === $connector_status && self::is_https() ) { $endpoint['status'] = 'Ready'; $endpoint['available'] = true; }
 			elseif ( 'Connector Disabled' === $connector_status ) { $endpoint['status'] = 'Connector Disabled'; $endpoint['available'] = false; }
 			else { $endpoint['status'] = 'Configuration Error'; $endpoint['available'] = false; }
