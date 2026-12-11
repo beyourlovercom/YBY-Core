@@ -14,6 +14,7 @@ require_once __DIR__ . '/class-yby-subscriber-snapshot.php';
 require_once __DIR__ . '/class-yby-native-subscriber-snapshot.php';
 require_once __DIR__ . '/class-yby-connector-newsletter-readonly.php';
 require_once __DIR__ . '/class-yby-content-erp-contract.php';
+require_once __DIR__ . '/class-yby-blog-erp-contract.php';
 require_once __DIR__ . '/class-yby-connector-affiliate-welcome.php';
 
 /**
@@ -222,6 +223,9 @@ class YBY_Connector {
 		register_rest_route( self::REST_NAMESPACE, '/payouts/complete', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'dispatch_payout_complete' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( self::REST_NAMESPACE, '/wordpress/users/(?P<user_id>\\d+)/password', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'dispatch_wordpress_password' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( self::REST_NAMESPACE, '/content/preview', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'dispatch_content_preview' ), 'permission_callback' => '__return_true' ) );
+		foreach ( array( 'preview', 'publish', 'status' ) as $action ) {
+			register_rest_route( self::REST_NAMESPACE, '/blog/' . $action, array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'dispatch_blog_' . $action ), 'permission_callback' => '__return_true' ) );
+		}
 		register_rest_route( self::REST_NAMESPACE, '/content/publish', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'dispatch_content_publish' ), 'permission_callback' => '__return_true' ) );
 	}
 
@@ -247,6 +251,44 @@ class YBY_Connector {
 			'connection_key'   => self::request_header( $request, 'X-YBY-Connection-Key' ),
 			'data'             => YBY_Content_ERP_Contract::preview( $input ),
 		);
+	}
+
+	public static function dispatch_blog_preview( $request ) {
+		return self::dispatch_blog_read( $request, 'preview' );
+	}
+
+	public static function dispatch_blog_status( $request ) {
+		return self::dispatch_blog_read( $request, 'status' );
+	}
+
+	private static function dispatch_blog_read( $request, $operation ) {
+		$auth = self::authenticate( $request );
+		if ( is_wp_error( $auth ) ) { return self::error_response( $auth, $request ); }
+		$result = YBY_Blog_ERP_Contract::$operation( self::json_params( $request ) );
+		return is_wp_error( $result ) ? self::error_response( $result, $request ) : self::mutation_success( $result, $request, self::request_id() );
+	}
+
+	public static function dispatch_blog_publish( $request ) {
+		$auth = self::authenticate( $request );
+		if ( is_wp_error( $auth ) ) { return self::error_response( $auth, $request ); }
+		$key = self::request_header( $request, 'X-YBY-Idempotency-Key' );
+		$rid = self::request_id();
+		$endpoint = '/blog/publish';
+		$input = YBY_Blog_ERP_Contract::validate( self::json_params( $request ) );
+		if ( is_wp_error( $input ) ) { return self::mutation_failure( $input->get_error_code(), $input->get_error_message(), self::error_status( $input ), false, $request, $rid, $endpoint, $key ); }
+		$begin = YBY_Connector_Idempotency::begin( self::request_header( $request, 'X-YBY-Connection-Key' ), 'blog.publish', $key, $input );
+		if ( is_wp_error( $begin ) ) { return self::mutation_failure( $begin->get_error_code(), $begin->get_error_message(), self::error_status( $begin ), false, $request, $rid, $endpoint, $key ); }
+		if ( 'replay' === $begin['status'] ) { return self::mutation_success( $begin['record']['result'], $request, $rid ); }
+		if ( 'failed' === $begin['status'] ) { return self::mutation_failure( $begin['record']['failure_code'], 'Previous publication requires reconciliation.', 409, false, $request, $rid, $endpoint, $key ); }
+		try { $result = YBY_Blog_ERP_Contract::publish( $input ); }
+		catch ( Throwable $e ) { $result = new WP_Error( 'BLOG_WRITE_REVIEW', 'Review the actual post before retrying.', array( 'status' => 502 ) ); }
+		if ( is_wp_error( $result ) ) {
+			YBY_Connector_Idempotency::fail( $begin['id'], $result->get_error_code(), false );
+			return self::mutation_failure( $result->get_error_code(), $result->get_error_message(), self::error_status( $result ), false, $request, $rid, $endpoint, $key );
+		}
+		if ( true !== YBY_Connector_Idempotency::succeed( $begin['id'], $result ) ) { return self::mutation_failure( 'BLOG_WRITE_REVIEW', 'Provider result requires reconciliation.', 502, false, $request, $rid, $endpoint, $key ); }
+		self::audit( $request, $rid, $endpoint, $key, $result, 'OK', true, false );
+		return self::mutation_success( $result, $request, $rid );
 	}
 
 	public static function dispatch_content_publish( $request ) {
@@ -1348,10 +1390,13 @@ class YBY_Connector {
 			'coupon_provision'    => array( 'label' => '创建优惠券', 'method' => 'POST', 'path' => '/coupons/provision', 'providers' => array( 'woocommerce', 'affiliatewp' ) ),
 			'payout_complete'     => array( 'label' => '完成结算', 'method' => 'POST', 'path' => '/payouts/complete', 'providers' => array( 'affiliatewp' ) ),
 			'wordpress_password'  => array( 'label' => '更新 WordPress 密码', 'method' => 'POST', 'path' => '/wordpress/users/{user_id}/password', 'providers' => array( 'wordpress', 'affiliatewp' ) ),
+			'blog_preview'          => array( 'label' => 'ERP Blog Preview', 'method' => 'POST', 'path' => '/blog/preview', 'providers' => array( 'wordpress' ) ),
+			'blog_publish'          => array( 'label' => 'ERP Blog Publish', 'method' => 'POST', 'path' => '/blog/publish', 'providers' => array( 'wordpress' ) ),
+			'blog_status'           => array( 'label' => 'ERP Blog Status', 'method' => 'POST', 'path' => '/blog/status', 'providers' => array( 'wordpress' ) ),
 			'content_preview'       => array( 'label' => 'Content Preview', 'method' => 'POST', 'path' => '/content/preview', 'providers' => array( 'wordpress' ) ),
 			'content_publish'       => array( 'label' => 'Content Publish', 'method' => 'POST', 'path' => '/content/publish', 'providers' => array( 'wordpress' ) ),
 		);
-		$implemented = array( '/health', '/snapshot/affiliates', '/snapshot/coupons', '/snapshot/referrals', '/snapshot/payouts', '/snapshot/subscribers', '/snapshot/email-templates', '/snapshot/woo-email-settings', '/woo-email/manage', '/affiliates/welcome/send', '/affiliates/provision', '/affiliates/{affiliate_id}/status', '/coupons/check', '/coupons/provision', '/payouts/complete', '/wordpress/users/{user_id}/password', '/content/preview', '/content/publish' );
+		$implemented = array( '/health', '/snapshot/affiliates', '/snapshot/coupons', '/snapshot/referrals', '/snapshot/payouts', '/snapshot/subscribers', '/snapshot/email-templates', '/snapshot/woo-email-settings', '/woo-email/manage', '/affiliates/welcome/send', '/affiliates/provision', '/affiliates/{affiliate_id}/status', '/coupons/check', '/coupons/provision', '/payouts/complete', '/wordpress/users/{user_id}/password', '/content/preview', '/content/publish', '/blog/preview', '/blog/publish', '/blog/status' );
 		foreach ( $endpoints as &$endpoint ) {
 			if ( ! in_array( $endpoint['path'], $implemented, true ) ) {
 				$endpoint['status'] = 'Not Available'; $endpoint['available'] = false; unset( $endpoint['providers'] ); continue;
@@ -1360,6 +1405,7 @@ class YBY_Connector {
 			foreach ( $endpoint['providers'] as $provider ) { if ( ! self::provider_available( $provider ) ) { $provider_missing = true; break; } }
 			if ( $provider_missing ) { $endpoint['status'] = 'Provider Missing'; $endpoint['available'] = false; }
 			elseif ( '/affiliates/welcome/send' === $endpoint['path'] && 'Ready' === $connector_status && ( ! YBY_Connector_Affiliate_Welcome::center_enabled() || ! YBY_Connector_Affiliate_Welcome::ready() ) ) { $endpoint['status'] = 'Not Available'; $endpoint['available'] = false; }
+			elseif ( 0 === strpos( $endpoint['path'], '/blog/' ) && ! YBY_Blog_ERP_Contract::enabled() ) { $endpoint['status'] = 'Not Available'; $endpoint['available'] = false; }
 			elseif ( 'Ready' === $connector_status && self::is_https() ) { $endpoint['status'] = 'Ready'; $endpoint['available'] = true; }
 			elseif ( 'Connector Disabled' === $connector_status ) { $endpoint['status'] = 'Connector Disabled'; $endpoint['available'] = false; }
 			else { $endpoint['status'] = 'Configuration Error'; $endpoint['available'] = false; }
