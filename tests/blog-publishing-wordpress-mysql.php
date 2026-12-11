@@ -76,6 +76,19 @@ $post = get_post( $id );
 blog_ci_check( 'future' === $post->post_status && gmdate( 'Y-m-d H:i:s', $slot->getTimestamp() ) === $post->post_date_gmt && $slot->getTimestamp() === (int) wp_next_scheduled( 'publish_future_post', array( $id ) ), 'Native WordPress future status and exact cron event' );
 blog_ci_check( 'Synthetic SEO title' === get_post_meta( $id, 'rank_math_title', true ) && 'Synthetic SEO description' === get_post_meta( $id, 'rank_math_description', true ) && 'synthetic keyword' === get_post_meta( $id, 'rank_math_focus_keyword', true ), 'Rank Math real database metadata read-back' );
 blog_ci_check( get_post_thumbnail_id( $id ) > 0 && false === strpos( $post->post_content, 'BLOG_MEDIA_' ), 'Cover and inline image persisted' );
+$img_tags = new WP_HTML_Tag_Processor( $post->post_content );
+blog_ci_check( $img_tags->next_tag( 'IMG' ), 'Inline image in expected article position' );
+$inline_src = $img_tags->get_attribute( 'src' );
+$inline_alt = $img_tags->get_attribute( 'alt' );
+$inline_attachment = attachment_url_to_postid( $inline_src );
+blog_ci_check( $inline_attachment > 0 && $inline_alt !== '' &&
+    $inline_alt === get_post_meta( $inline_attachment, '_wp_attachment_image_alt', true ) &&
+    $inline_alt === get_post_field( 'post_title', $inline_attachment ) &&
+    0 === strpos( basename( get_attached_file( $inline_attachment ) ), sanitize_title( $inline_alt ) ),
+    'ALT-derived filename and actual WordPress media ALT/title read-back' );
+blog_ci_check( $payload['title'] === get_post_meta( get_post_thumbnail_id( $id ), '_wp_attachment_image_alt', true ),
+    'Cover image ALT read-back' );
+
 $replay = blog_ci_request( 'publish', $payload, 'blog-ci-new' );
 blog_ci_check( true === ( $replay['ok'] ?? false ) && $id === $replay['data']['post_id'], 'Same idempotency key returns same post' );
 $dup = blog_ci_request( 'preview', $identity );

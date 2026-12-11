@@ -105,20 +105,55 @@ final class YBY_Blog_ERP_Contract {
         return $body;
     }
 
-    private static function upload( $key, $encoded, $slug ) {
+    /** Each inline image must correspond to exactly one authorized local media placeholder. */
+    private static function media_descriptions( $input ) {
+        if ( ! class_exists( 'WP_HTML_Tag_Processor' ) ) {
+            return self::error( 'BLOG_MEDIA_INVALID', 'WordPress image parser is unavailable.', 503 );
+        }
+        $title = sanitize_text_field( $input['title'] );
+        $alts = array( 'cover' => $title );
+        $tags = new WP_HTML_Tag_Processor( $input['html'] );
+        while ( $tags->next_tag( 'IMG' ) ) {
+            $src = $tags->get_attribute( 'src' );
+            if ( ! is_string( $src ) || ! preg_match( '/^BLOG_MEDIA_(image-[1-9][0-9]?)_END$/D', $src, $m ) ||
+                ! isset( $input['media'][$m[1]] ) || isset( $alts[$m[1]] ) ) {
+                return self::error( 'BLOG_MEDIA_INVALID', 'Every inline image must match a unique uploaded image.', 409 );
+            }
+            $alt = $tags->get_attribute( 'alt' );
+            $alt = is_string( $alt ) ? trim( sanitize_text_field( $alt ) ) : '';
+            if ( '' === $alt ) { $alt = 'Illustration for ' . $title; }
+            $alts[$m[1]] = function_exists( 'mb_substr' ) ? mb_substr( $alt, 0, 180 ) : substr( $alt, 0, 180 );
+            if ( $tags->get_attribute( 'alt' ) !== $alts[$m[1]] ) { $tags->set_attribute( 'alt', $alts[$m[1]] ); }
+        }
+        if ( array_diff_key( $input['media'], $alts ) ) {
+            return self::error( 'BLOG_MEDIA_INVALID', 'Unmatched image input.', 409 );
+        }
+        return array( 'html' => $tags->get_updated_html(), 'alts' => $alts );
+    }
+
+    private static function upload( $key, $encoded, $slug, $alt ) {
         require_once ABSPATH . 'wp-admin/includes/image.php';
         $bytes = base64_decode( $encoded, true );
         $info = getimagesizefromstring( $bytes );
         $extensions = array( 'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp' );
-        $uploaded = wp_upload_bits( $slug . '-' . $key . '.' . $extensions[$info['mime']], null, $bytes );
+        $base = sanitize_title( $alt );
+        // Keep filenames short and portable; WordPress resolves collisions itself.
+        $base = trim( preg_replace( '/[^a-z0-9-]+/', '-', substr( $base, 0, 120 ) ), '-' );
+        if ( '' === $base ) { $base = $slug . '-' . $key; }
+        $uploaded = wp_upload_bits( $base . '.' . $extensions[$info['mime']], null, $bytes );
         if ( ! empty( $uploaded['error'] ) ) { return self::error( 'BLOG_MEDIA_WRITE_FAILED', 'Image upload failed.', 502 ); }
-        $id = wp_insert_attachment( array( 'post_mime_type' => $info['mime'], 'post_title' => $slug . ' ' . $key, 'post_status' => 'inherit' ), $uploaded['file'], 0, true );
+        $id = wp_insert_attachment( array( 'post_mime_type' => $info['mime'], 'post_title' => $alt, 'post_status' => 'inherit' ), $uploaded['file'], 0, true );
         if ( is_wp_error( $id ) || ! $id ) {
             wp_delete_file( $uploaded['file'] );
             return self::error( 'BLOG_MEDIA_WRITE_FAILED', 'Image attachment failed.', 502 );
         }
         $meta = wp_generate_attachment_metadata( $id, $uploaded['file'] );
         if ( is_array( $meta ) ) { wp_update_attachment_metadata( $id, $meta ); }
+        update_post_meta( $id, '_wp_attachment_image_alt', wp_slash( $alt ) );
+        if ( $alt !== get_post_meta( $id, '_wp_attachment_image_alt', true ) || $alt !== get_post_field( 'post_title', $id ) ) {
+            wp_delete_attachment( $id, true );
+            return self::error( 'BLOG_MEDIA_WRITE_FAILED', 'Image SEO metadata read-back failed.', 502 );
+        }
         $url = wp_get_attachment_url( $id );
         if ( ! is_string( $url ) || ! preg_match( '#^https://#i', $url ) ) {
             wp_delete_attachment( $id, true );
@@ -160,14 +195,16 @@ final class YBY_Blog_ERP_Contract {
             if ( ! $term ) { return self::error( 'BLOG_TAG_UNKNOWN', 'An article tag does not exist. Correct taxonomy first.', 409 ); }
             $tags[] = (int) $term->term_id;
         }
+        $descriptions = self::media_descriptions( $input );
+        if ( is_wp_error( $descriptions ) ) { return $descriptions; }
         $media_ids = array();
-        $html = $input['html'];
+        $html = $descriptions['html'];
         $cover = 0;
         $created = 0;
         $committed = false;
         try {
             foreach ( $input['media'] as $key => $bytes ) {
-                $image = self::upload( $key, $bytes, $decision['slug'] );
+                $image = self::upload( $key, $bytes, $decision['slug'], $descriptions['alts'][$key] );
                 if ( is_wp_error( $image ) ) { return $image; }
                 $media_ids[] = $image['id'];
                 if ( 'cover' === $key ) { $cover = $image['id']; }
