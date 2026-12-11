@@ -210,6 +210,9 @@ final class YBY_Blog_ERP_Contract {
                 }
             };
             $postarr['ID'] = $id;
+            // wp_update_post otherwise clears explicit dates on undated drafts,
+            // causing a requested future post to become immediately public.
+            $postarr['edit_date'] = true;
             if ( $published ) {
                 $postarr['post_status'] = 'publish';
                 $postarr['post_date'] = $old->post_date;

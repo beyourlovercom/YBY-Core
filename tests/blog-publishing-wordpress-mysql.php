@@ -41,7 +41,8 @@ define( 'YBY_ERP_BLOG_ENABLED', true );
 $invalid = blog_ci_request( 'preview', $identity, '', true );
 blog_ci_check( 'AUTH_INVALID' === ( $invalid['code'] ?? '' ), 'Invalid HMAC rejected: ' . ( $invalid['code'] ?? 'unexpected success' ) );
 $author = get_user_by( 'login', 'admin' );
-wp_set_current_user( $author->ID );
+// The signed ERP request must not depend on a privileged browser session.
+wp_set_current_user( 0 );
 $category = wp_insert_term( 'Synthetic category', 'category' );
 $tag = wp_insert_term( 'Synthetic tag', 'post_tag' );
 blog_ci_check( ! is_wp_error( $category ) && ! is_wp_error( $tag ), 'Taxonomy fixtures' );
