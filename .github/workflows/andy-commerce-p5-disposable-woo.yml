@@ -253,6 +253,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Earlier native tests create orders in the disposable Woo database.
+          # Synchronize before BOTH authority switches; Woo 11.3.1 refuses a
+          # switch with pending synchronization. Never touch production data.
+          wp wc hpos sync --batch-size=100 --path="$RUNNER_TEMP/woo"
           wp option update woocommerce_custom_orders_table_enabled no --path="$RUNNER_TEMP/woo"
           wp config set AICC_CURRENCY_R13_HPOS_EXPECT off --path="$RUNNER_TEMP/woo"
           wp eval-file "$GITHUB_WORKSPACE/packages/andy-commerce/tests/currency-r13-hpos-disposable-wc.php" --path="$RUNNER_TEMP/woo"
