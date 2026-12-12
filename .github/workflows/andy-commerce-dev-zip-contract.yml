@@ -33,6 +33,11 @@ jobs:
           php -l packages/andy-commerce/tests/observation-mode-entry-fixture.php
           php packages/andy-commerce/tests/observation-mode-harness.php
           php packages/andy-commerce/tests/version-sync-v102-harness.php
+      - name: Local and WWW Cart provider seed and notice contract
+        run: |
+          php packages/andy-commerce/tests/local-cart-provider-contract.php
+          php packages/andy-commerce/tests/local-cart-provider-contract.php --legacy
+          node --check packages/andy-commerce/modules/local-cart-v2/assets/cart-drawer.js
       - name: Marketing M7–M10 pure simulations, lifecycle and Dev rendering
         run: |
           php packages/andy-commerce/tests/marketing-m7-draft-security-harness.php

@@ -3,15 +3,16 @@ declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
 
 /**
- * BYL Cart V2 — Local-only Andy Commerce provider; reused Shoptimizer adapter.
+ * BYL Cart V2 — Andy Commerce release candidate; reused Shoptimizer adapter.
  * Upstream: main eb9f945f4b2b64c2de2e99c9085851512c7db749.
- * Off by default; WWW and all non-Local environments are excluded.
+ * Off by default; Local and WWW use independent activation options.
  * Old Dev, unrelated sites, and Checkout remain excluded.
  * Native Woo Store API remains the only cart mutation/totals authority.
  */
 /** Select an explicit, site-local activation option; never inherit Local activation on WWW. */
 function byl_cart_v2_activation_option(string $host, string $environment): ?string {
     if ($host === 'local.beyourlover.com' && $environment === 'staging') return Andy_Commerce_Local_Cart_Provider::OPTION;
+    if ($host === 'www.beyourlover.com' && $environment === 'production') return Andy_Commerce_Local_Cart_Provider::WWW_OPTION;
     return null;
 }
 function byl_local_cart_v2_runtime_enabled(): bool {
@@ -61,7 +62,12 @@ function byl_local_cart_v2_project(array $cart): ?array {
     foreach ($cart['items'] as $item) {
         if (!is_array($item) || !isset($item['key'], $item['name'], $item['quantity'])) return null;
         $row = $keys($item, ['key','id','name','quantity','permalink','quantity_limits','variation','images','prices','totals']);
-        $row['images'] = array_values(array_map(static fn($x) => is_array($x) ? $keys($x,['src','thumbnail']) : [], (array)($item['images'] ?? [])));
+        // The in-process Store API emits image schema entries as stdClass,
+        // whereas the HTTP JSON response exposes ordinary objects to JavaScript.
+        $row['images'] = array_values(array_map(static function ($x) use ($keys): array {
+            if ($x instanceof stdClass) $x = get_object_vars($x);
+            return is_array($x) ? $keys($x, ['src','thumbnail']) : [];
+        }, (array)($item['images'] ?? [])));
         $row['prices'] = $keys((array)($item['prices'] ?? []), ['price','regular_price','currency_code','currency_minor_unit']);
         $row['totals'] = $keys((array)($item['totals'] ?? []), ['line_total']);
         $row['variation'] = array_values(array_map(static fn($x) => is_array($x) ? $keys($x,['value']) : [], (array)($item['variation'] ?? [])));
@@ -242,7 +248,14 @@ function byl_local_cart_v2_eligible_product(int $id): ?WC_Product {
     $product = wc_get_product($id);
     if (!$product instanceof WC_Product || !in_array($product->get_type(), ['simple', 'variable'], true)
         || $product->get_status() !== 'publish' || !$product->is_purchasable()
-        || !$product->is_in_stock() || $product->is_virtual()) { return null; }
+        || !$product->is_in_stock() || $product->is_virtual()
+        || $product->get_catalog_visibility() === 'hidden') { return null; }
+    // The existing BYL gift policy reserves its dynamically resolved product for
+    // automatic gift handling. Its manual-add validation is stricter than
+    // is_purchasable(). Do not advertise a direct CTA for that reserved product,
+    // invoke mutation validation during rendering, or override the gift policy.
+    if (function_exists('byl_bf_random_gift_product_id')
+        && (int) byl_bf_random_gift_product_id() === $id) { return null; }
     return $product;
 }
 
