@@ -55,3 +55,66 @@ check(byl_cart_v2_activation_option('local.beyourlover.com','staging')===$c::OPT
 check(byl_cart_v2_activation_option('www.beyourlover.com','production')===$c::WWW_OPTION,'separate WWW activation option');
 $n=count($GLOBALS['hooks']);$c::load();check(count($GLOBALS['hooks'])===$n,'no duplicate hooks');
 $GLOBALS['option']='no';check(!$c::selected(),'rollback selects legacy on next request');
+
+
+// Recommendation eligibility is read-only and identical across all sources.
+class WC_Product {
+    private $id; private $type; private $status; private $purchasable;
+    private $stock; private $virtual; private $visibility;
+    public function __construct($id,$type='simple',$status='publish',$purchasable=true,$stock=true,$virtual=false,$visibility='visible'){
+        $this->id=$id;$this->type=$type;$this->status=$status;$this->purchasable=$purchasable;
+        $this->stock=$stock;$this->virtual=$virtual;$this->visibility=$visibility;
+    }
+    public function get_id(){return $this->id;}
+    public function get_type(){return $this->type;}
+    public function get_status(){return $this->status;}
+    public function is_purchasable(){return $this->purchasable;}
+    public function is_in_stock(){return $this->stock;}
+    public function is_virtual(){return $this->virtual;}
+    public function get_catalog_visibility(){return $this->visibility;}
+}
+function wc_get_product($id){return $GLOBALS['rec_products'][$id]??false;}
+function wc_get_products($args){return $GLOBALS['rec_catalog'];}
+function get_transient($key){return $GLOBALS['rec_monthly'];}
+function wp_unslash($s){return $s;}
+$GLOBALS['wpdb']=new class {
+    public function prepare($sql,...$args){throw new RuntimeException('Unexpected SQL');}
+    public function get_col($sql){throw new RuntimeException('Unexpected SQL');}
+};
+$GLOBALS['rec_products']=[
+    101=>new WC_Product(101),
+    102=>new WC_Product(102),
+    103=>new WC_Product(103,'simple','publish',true,true,false,'hidden'),
+    104=>new WC_Product(104,'simple','publish',false),
+    105=>new WC_Product(105,'simple','publish',true,false),
+    106=>new WC_Product(106,'simple','publish',true,true,true),
+    107=>new WC_Product(107,'variable'),
+    108=>new WC_Product(108,'external'),
+    109=>new WC_Product(109,'simple','draft'),
+    110=>new WC_Product(110),
+];
+check(byl_local_cart_v2_eligible_product(102)!==null,'without existing gift policy no product ID is hardcoded');
+if (true) {
+    function byl_bf_random_gift_product_id(){return $GLOBALS['rec_reserved_id'];}
+}
+$GLOBALS['rec_reserved_id']=102;
+check(byl_local_cart_v2_eligible_product(102)===null,'policy-reserved gift excluded despite purchasable in catalog');
+foreach ([103,104,105,106,108,109] as $id) {
+    check(byl_local_cart_v2_eligible_product($id)===null,'ineligible recommendation '.$id);
+}
+check(byl_local_cart_v2_eligible_product(101)!==null,'ordinary product remains eligible');
+check(byl_local_cart_v2_eligible_product(107)!==null,'variable product remains eligible for view options');
+$ids=static fn($products)=>array_map(static fn($p)=>$p->get_id(),$products);
+$_COOKIE['woocommerce_recently_viewed']='101|102|103|104|105|106|108|109|107';
+$GLOBALS['rec_monthly']=[102,103,101,110];
+$GLOBALS['rec_catalog']=array_values($GLOBALS['rec_products']);
+check($ids(byl_local_cart_v2_recommendations())===[107,101,110],'recent and monthly candidates share eligibility and deduplicate');
+unset($_COOKIE['woocommerce_recently_viewed']);
+$GLOBALS['rec_monthly']=[102,103,110,107];
+$GLOBALS['rec_catalog']=[wc_get_product(102),wc_get_product(103),wc_get_product(101)];
+check($ids(byl_local_cart_v2_recommendations())===[110,107,101],'monthly and catalog fallback exclude reserved and hidden products');
+$GLOBALS['rec_monthly']=[102,103,104,105];
+$GLOBALS['rec_catalog']=[wc_get_product(102),wc_get_product(103),wc_get_product(104)];
+check(byl_local_cart_v2_recommendations()===[],'insufficient eligible products never filled with restricted items');
+$GLOBALS['rec_reserved_id']=110;
+check(byl_local_cart_v2_eligible_product(110)===null && byl_local_cart_v2_eligible_product(102)!==null,'dynamic existing policy resolves reservation, not product-specific blacklist');

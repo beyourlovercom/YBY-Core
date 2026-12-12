@@ -243,7 +243,14 @@ function byl_local_cart_v2_eligible_product(int $id): ?WC_Product {
     $product = wc_get_product($id);
     if (!$product instanceof WC_Product || !in_array($product->get_type(), ['simple', 'variable'], true)
         || $product->get_status() !== 'publish' || !$product->is_purchasable()
-        || !$product->is_in_stock() || $product->is_virtual()) { return null; }
+        || !$product->is_in_stock() || $product->is_virtual()
+        || $product->get_catalog_visibility() === 'hidden') { return null; }
+    // The existing BYL gift policy reserves its dynamically resolved product for
+    // automatic gift handling. Its manual-add validation is stricter than
+    // is_purchasable(). Do not advertise a direct CTA for that reserved product,
+    // invoke mutation validation during rendering, or override the gift policy.
+    if (function_exists('byl_bf_random_gift_product_id')
+        && (int) byl_bf_random_gift_product_id() === $id) { return null; }
     return $product;
 }
 
