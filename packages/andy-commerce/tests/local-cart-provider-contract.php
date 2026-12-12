@@ -118,3 +118,16 @@ $GLOBALS['rec_catalog']=[wc_get_product(102),wc_get_product(103),wc_get_product(
 check(byl_local_cart_v2_recommendations()===[],'insufficient eligible products never filled with restricted items');
 $GLOBALS['rec_reserved_id']=110;
 check(byl_local_cart_v2_eligible_product(110)===null && byl_local_cart_v2_eligible_product(102)!==null,'dynamic existing policy resolves reservation, not product-specific blacklist');
+
+
+// The fast seed must preserve the same first image as the native HTTP API.
+$seed = ['items'=>[['key'=>'sample','id'=>101,'name'=>'Fixture','quantity'=>1,
+    'images'=>[(object)['src'=>'https://example.test/full.webp','thumbnail'=>'https://example.test/thumb.webp','id'=>5,'private'=>'excluded']],
+    'prices'=>(object)['price'=>'1000'],'totals'=>(object)['line_total'=>'1000']]],
+    'totals'=>(object)['currency_code'=>'USD','currency_minor_unit'=>2,'total_items'=>'1000','total_discount'=>'0','total_shipping'=>'0','total_price'=>'1000']];
+$projected=byl_local_cart_v2_project($seed);
+check($projected['items'][0]['images'][0]===['src'=>'https://example.test/full.webp','thumbnail'=>'https://example.test/thumb.webp'],'initial stdClass image preserved with strict field allowlist');
+$seed['items'][0]['images']=[['src'=>'https://example.test/full.webp','thumbnail'=>'https://example.test/thumb.webp','id'=>5]];
+check(byl_local_cart_v2_project($seed)['items'][0]['images']===$projected['items'][0]['images'],'array and in-process image shapes match');
+$js=file_get_contents(__DIR__.'/../modules/local-cart-v2/assets/cart-drawer.js');
+check(strpos($js,'Estimated shipping shown. Final shipping')===false && strpos($js,'Please check shipping costs, import duties')!==false,'only subtotal shipping notice remains');

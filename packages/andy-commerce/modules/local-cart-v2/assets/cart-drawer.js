@@ -191,7 +191,6 @@
     try { const uri = new URL(String(url), window.location.href); return ['https:','http:'].includes(uri.protocol) ? uri.href : ''; }
     catch (_) { return ''; }
   };
-  const shippingRates = cart => (cart.shipping_rates || []).flatMap(pack => pack.shipping_rates || []);
   const line = (text, value, c, suffix='') =>
     '<div class="byl-drawer__sumline ' + suffix + '"><span>' + escape(text) +
     '</span><strong>' + money(value, c) + '</strong></div>';
@@ -320,24 +319,12 @@
     elements.footer.hidden = items.length === 0;
     if (elements.legal) elements.legal.hidden = items.length === 0;
     elements.totals.hidden = items.length === 0;
-    elements.delivery.hidden = items.length === 0;
+    if (elements.delivery) elements.delivery.hidden = true;
     renderM5Progress(cart);
 
     // Only actual shipping rates from WooCommerce are authoritative.
     if (items.length) {
-      const rates = shippingRates(cart);
-      const chosen = rates.find(rate=>rate && rate.selected === true);
-      const free = rates.find(rate=>rate && String(rate.rate_id || '').startsWith('free_shipping:'));
       const calculated = confirmedShipping(cart);
-      let status = 'Estimated shipping shown. Final shipping and free-shipping eligibility depend on your delivery address.';
-      if (calculated && free && chosen?.rate_id === free.rate_id) {
-        status = '🎉 Free shipping confirmed for your delivery address.';
-      } else if (calculated && free) {
-        status = '🎉 Free shipping available — select Free Shipping to apply it.';
-      } else if (calculated) {
-        status = 'Shipping is calculated for your current delivery address.';
-      }
-      elements.delivery.textContent = status;
       // Owner V2: keep Woo's actual base-zone shipping estimate and
       // total numeric BEFORE address, but never call the estimate final.
       // On checkout Woo re-rates shipping for the actual destination.

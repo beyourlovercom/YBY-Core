@@ -62,7 +62,12 @@ function byl_local_cart_v2_project(array $cart): ?array {
     foreach ($cart['items'] as $item) {
         if (!is_array($item) || !isset($item['key'], $item['name'], $item['quantity'])) return null;
         $row = $keys($item, ['key','id','name','quantity','permalink','quantity_limits','variation','images','prices','totals']);
-        $row['images'] = array_values(array_map(static fn($x) => is_array($x) ? $keys($x,['src','thumbnail']) : [], (array)($item['images'] ?? [])));
+        // The in-process Store API emits image schema entries as stdClass,
+        // whereas the HTTP JSON response exposes ordinary objects to JavaScript.
+        $row['images'] = array_values(array_map(static function ($x) use ($keys): array {
+            if ($x instanceof stdClass) $x = get_object_vars($x);
+            return is_array($x) ? $keys($x, ['src','thumbnail']) : [];
+        }, (array)($item['images'] ?? [])));
         $row['prices'] = $keys((array)($item['prices'] ?? []), ['price','regular_price','currency_code','currency_minor_unit']);
         $row['totals'] = $keys((array)($item['totals'] ?? []), ['line_total']);
         $row['variation'] = array_values(array_map(static fn($x) => is_array($x) ? $keys($x,['value']) : [], (array)($item['variation'] ?? [])));
