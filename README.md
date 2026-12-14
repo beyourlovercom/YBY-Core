@@ -2,6 +2,13 @@
 
 Andy Core is the shared WordPress foundation plugin for managed websites.
 
+## v2.3.13 manual-install candidate (2026-12-14)
+
+- Product version: `2.3.13` (PR #340 WooCommerce delivered status compatibility).
+- Database version: `1.5.0`; Updater compatibility database version: `1.4.0`.
+- Preserve the bilingual label, all previous fixes, and existing inquiry and order data. No automatic migration or deployment.
+- See [incident and paired ERP migration gates](docs/incidents/WWW-DELIVERED-STATUS-20261214.md).
+
 ## v2.3.12 manual-install candidate (2026-12-14)
 
 - Product version: `2.3.12` (PR #336 inquiry notification environment isolation).

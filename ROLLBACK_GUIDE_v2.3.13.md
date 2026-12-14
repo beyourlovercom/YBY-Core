@@ -1,0 +1,3 @@
+# Andy Core 2.3.13 - Rollback Guide
+
+Hold competing status writers. Restore the exact previous verified plugin and ERP release as a coordinated operation. If status rows were migrated, restore only the explicitly backed up original per-order status fields after verifying current row state; reconcile authoritative and existing mirror/cache/analytics state. Never restore an old whole database over new customer activity. Preserve yby_lead_notifications, inquiry isolation, payment, stock, logistics and notes. No automatic rollback writes on plugin activation or uninstall. Confirm readback and release-specific recovery gates in docs/incidents/WWW-DELIVERED-STATUS-20261214.md.
