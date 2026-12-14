@@ -2,6 +2,13 @@
 
 Andy Core is the shared WordPress foundation plugin for managed websites.
 
+## v2.3.12 manual-install candidate (2026-12-14)
+
+- Product version: `2.3.12` (PR #336 inquiry notification environment isolation).
+- Database version: `1.5.0`; Updater compatibility database version: `1.4.0`.
+- Local never sends inquiry mail; development/staging default to blocked. Production behavior and existing data remain unchanged.
+- See [mail environment isolation](docs/inquiry/MAIL-ENVIRONMENT-ISOLATION.md). No automatic-update channel publication or site deployment.
+
 ## v2.3.11 manual-install candidate (2026-12-10)
 
 - Product version: `2.3.11` (AffiliateWP referral URL snapshot and inquiry data-free package gates)

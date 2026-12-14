@@ -1,0 +1,3 @@
+# Andy Core 2.3.12 - Upgrade Guide
+
+Use the verified signed ZIP, checksum, and source commit. Back up exact installed plugin files and preserve all yby_lead_notifications, inquiry data, options, pages, and media. Upgrade only an authorized target site; do not uninstall first. Verify environment classification and retain site-specific mail isolation. Confirm local inquiry storage, environment_blocked receipt, zero send attempts, and no retry. In production do not send real test mail without separate approval. No schema migration. Existing historical failures require individual review; do not bulk-delete or replay.

@@ -1,3 +1,9 @@
+## v2.3.12 - 2026-12-14 (manual-install candidate)
+
+- Package PR #336: local inquiry email transport is always disabled; development/staging disabled by default with explicit boolean opt-in.
+- Persist environment_blocked with zero transport attempts, no mail retry, and a durable audit receipt. Preserve actual failures and prior records in yby_lead_notifications.
+- Production transport policy unchanged; no schema changes, automatic historical cleanup, site deployment or automatic-update channel publication.
+
 ## v2.3.11 - 2026-12-10 (manual-install candidate)
 
 - Return verified AffiliateWP custom promotion URLs in the signed ERP snapshot (#332).
