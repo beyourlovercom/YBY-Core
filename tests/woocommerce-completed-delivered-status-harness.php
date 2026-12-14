@@ -39,7 +39,8 @@ woo_status_assert( array( 'wc_order_statuses', array( 'YBY_Connector', 'add_comp
 YBY_Connector::register_completed_delivered_status();
 
 global $registered_post_status;
-woo_status_assert( 'wc-completed-delivered' === $registered_post_status[0], 'Status key must be wc-completed-delivered.' );
+woo_status_assert( 'wc-delivered' === $registered_post_status[0], 'Status key must be wc-delivered.' );
+woo_status_assert( strlen( $registered_post_status[0] ) <= 20, 'Status key including wc- must fit both HPOS and posts columns.' );
 woo_status_assert( 'Completed & Delivered / 完结&送达' === $registered_post_status[1]['label'], 'Status label must match the owner-facing label.' );
 woo_status_assert( true === $registered_post_status[1]['public'], 'Status must be public.' );
 woo_status_assert( true === $registered_post_status[1]['show_in_admin_status_list'], 'Status must show in the admin status list.' );
@@ -53,11 +54,11 @@ $existing = array(
 	'wc-cancelled' => 'Cancelled',
 );
 $updated = YBY_Connector::add_completed_delivered_status( $existing );
-woo_status_assert( array( 'wc-pending', 'wc-completed', 'wc-completed-delivered', 'wc-cancelled' ) === array_keys( $updated ), 'Status must be inserted immediately after completed without disturbing existing order.' );
-woo_status_assert( 'Completed & Delivered / 完结&送达' === $updated['wc-completed-delivered'], 'WooCommerce status list label must match the owner-facing label.' );
+woo_status_assert( array( 'wc-pending', 'wc-completed', 'wc-delivered', 'wc-cancelled' ) === array_keys( $updated ), 'Status must be inserted immediately after completed without disturbing existing order.' );
+woo_status_assert( 'Completed & Delivered / 完结&送达' === $updated['wc-delivered'], 'WooCommerce status list label must match the owner-facing label.' );
 
 $without_completed = array( 'wc-pending' => 'Pending payment', 'wc-cancelled' => 'Cancelled' );
 $fallback          = YBY_Connector::add_completed_delivered_status( $without_completed );
-woo_status_assert( array( 'wc-pending', 'wc-cancelled', 'wc-completed-delivered' ) === array_keys( $fallback ), 'Status must append when completed is absent and preserve existing statuses.' );
+woo_status_assert( array( 'wc-pending', 'wc-cancelled', 'wc-delivered' ) === array_keys( $fallback ), 'Status must append when completed is absent and preserve existing statuses.' );
 
 echo "WooCommerce completed-delivered status harness passed.\n";

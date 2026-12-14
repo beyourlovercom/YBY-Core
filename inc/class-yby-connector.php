@@ -48,7 +48,7 @@ class YBY_Connector {
 	 */
 	public static function register_completed_delivered_status() {
 		register_post_status(
-			'wc-completed-delivered',
+			'wc-delivered',
 			array(
 				'label'                     => 'Completed & Delivered / 完结&送达',
 				'public'                    => true,
@@ -78,13 +78,13 @@ class YBY_Connector {
 			$updated_statuses[ $status_key ] = $status_label;
 
 			if ( 'wc-completed' === $status_key ) {
-				$updated_statuses['wc-completed-delivered'] = 'Completed & Delivered / 完结&送达';
-				$inserted                                  = true;
+				$updated_statuses['wc-delivered'] = 'Completed & Delivered / 完结&送达';
+				$inserted                         = true;
 			}
 		}
 
 		if ( ! $inserted ) {
-			$updated_statuses['wc-completed-delivered'] = 'Completed & Delivered / 完结&送达';
+			$updated_statuses['wc-delivered'] = 'Completed & Delivered / 完结&送达';
 		}
 
 		return $updated_statuses;
