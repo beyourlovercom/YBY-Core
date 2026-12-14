@@ -36,6 +36,7 @@ class YBY_Connector {
 	public function __construct() {
 		add_action( 'init', array( __CLASS__, 'register_completed_delivered_status' ), 10, 0 );
 		add_filter( 'wc_order_statuses', array( __CLASS__, 'add_completed_delivered_status' ), 10, 1 );
+		add_filter( 'woocommerce_order_is_paid', array( __CLASS__, 'delivered_order_is_paid' ), 10, 2 );
 		// The callback itself is default-OFF, including when the site opts in from its child theme.
 		add_filter( 'affwp_email_tags', array( 'YBY_Connector_Affiliate_Welcome', 'tags' ) );
 		add_filter( 'affwp_notify_on_approval', array( 'YBY_Connector_Affiliate_Welcome', 'allow_native_approval' ), PHP_INT_MAX );
@@ -88,6 +89,26 @@ class YBY_Connector {
 		}
 
 		return $updated_statuses;
+	}
+
+	/**
+	 * Preserve the native paid readback for confirmed delivered orders.
+	 *
+	 * Do not extend wc_get_is_paid_statuses(): Woo uses that global list
+	 * to fire payment-status transition hooks. This filter is read-only
+	 * and requires the stored date in edit context, not a view fallback.
+	 *
+	 * @param bool     $is_paid Existing WooCommerce result.
+	 * @param WC_Order $order   Current order.
+	 * @return bool
+	 */
+	public static function delivered_order_is_paid( $is_paid, $order ) {
+		if ( ! ( $order instanceof WC_Order ) || 'delivered' !== $order->get_status( 'edit' ) ) {
+			return $is_paid;
+		}
+
+		$paid_at = $order->get_date_paid( 'edit' );
+		return $paid_at instanceof DateTimeInterface && $paid_at->getTimestamp() > 0;
 	}
 
 	public static function defaults() {

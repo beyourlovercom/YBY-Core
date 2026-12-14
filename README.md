@@ -2,6 +2,14 @@
 
 Andy Core is the shared WordPress foundation plugin for managed websites.
 
+## v2.3.15 manual-install candidate (2026-12-14)
+
+- Product version: `2.3.15` (Unified Release Hotfix, PR #342).
+- Database version: `1.5.0`; Updater compatibility database version: `1.4.0`.
+- Preserve all v2.3.14 functions; correct only native delivered order-object paid readback using the actual stored paid date.
+- No global payment event status changes, automatic order migration, data changes or site deployment.
+- See [incident and remaining production gates](docs/incidents/WWW-DELIVERED-STATUS-20261214.md).
+
 ## v2.3.14 manual-install candidate (2026-12-14)
 
 - Product version: `2.3.14` (unified PR #340 and #341).

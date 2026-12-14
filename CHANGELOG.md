@@ -1,3 +1,9 @@
+## v2.3.15 - 2026-12-14 (manual-install candidate)
+
+- Cumulative hotfix: preserve all v2.3.14 unified release functionality, including delivered status, optional Website Structure and v2.3.12 mail isolation.
+- Native WooCommerce order-object paid readback for delivered orders requires a stored positive payment timestamp in edit context. Missing evidence remains unpaid; other statuses retain native results.
+- Do not expand the global payment-status transition list, create payment evidence, trigger payment events, or perform automatic historical migration. No schema change or automatic-update channel publication.
+
 ## v2.3.14 - 2026-12-14 (manual-install candidate)
 
 - Cumulative unified release: includes the full v2.3.13 delivered-status hotfix and v2.3.12 inquiry mail isolation.
