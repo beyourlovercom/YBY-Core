@@ -1,3 +1,9 @@
+## v2.3.13 - 2026-12-14 (manual-install candidate)
+
+- Register wc-delivered as the canonical HPOS-safe WooCommerce status, keeping Completed & Delivered / 完结&送达 and native status ordering.
+- Add a status length regression guard and controlled migration preflight procedure. No automatic order migration on activation or upgrade.
+- Preserve v2.3.12 inquiry mail isolation, existing data and schema versions; pair with ERP #1174 before production cutover. No automatic-update channel publication or site deployment.
+
 ## v2.3.12 - 2026-12-14 (manual-install candidate)
 
 - Package PR #336: local inquiry email transport is always disabled; development/staging disabled by default with explicit boolean opt-in.
