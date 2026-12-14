@@ -1,3 +1,10 @@
+## v2.3.14 - 2026-12-14 (manual-install candidate)
+
+- Cumulative unified release: includes the full v2.3.13 delivered-status hotfix and v2.3.12 inquiry mail isolation.
+- Add optional, default-OFF Website Structure V1.0 using Registry V2: Chinese visual structure, page tree and orphan management; generic WordPress provider and explicit site adapter boundary.
+- No new custom database tables, automatic scanning, private YBY site data, SEO Link Intelligence, or automatic historical order migration.
+- Coordinate ERP PR #1174, verified database preflight, backup and separate migration gates. One coordinated site upgrade; no automatic-update channel publication.
+
 ## v2.3.13 - 2026-12-14 (manual-install candidate)
 
 - Register wc-delivered as the canonical HPOS-safe WooCommerce status, keeping Completed & Delivered / 完结&送达 and native status ordering.
