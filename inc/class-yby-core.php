@@ -19,6 +19,8 @@ require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-article-toc-module.php';
 require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-notification-ui-module.php';
 require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-analytics-module.php';
 require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-business-os-module.php';
+require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-website-structure-wordpress-provider.php';
+require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-website-structure-module.php';
 require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-security.php';
 require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-database.php';
 require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-config.php';
@@ -152,7 +154,8 @@ class YBY_Core {
 		$this->loader->add_action( 'andy_core_register_modules', 'YBY_Article_TOC_Module', 'register_module', 10, 0 );
 		$this->loader->add_action( 'andy_core_register_modules', 'YBY_Notification_UI_Module', 'register_module', 13, 0 );
 		$this->loader->add_action( 'andy_core_register_modules', 'YBY_Analytics_Module', 'register_module', 11, 0 );
-$this->loader->add_action( 'andy_core_register_modules', 'YBY_Business_OS_Module', 'register_module', 12, 0 );
+		$this->loader->add_action( 'andy_core_register_modules', 'YBY_Business_OS_Module', 'register_module', 12, 0 );
+		$this->loader->add_action( 'andy_core_register_modules', 'YBY_Website_Structure_Module', 'register_module', 14, 0 );
 		$this->loader->add_action( 'plugins_loaded', 'YBY_Activator', 'sync_capabilities', 1, 0 );
 		$this->loader->add_action( 'plugins_loaded', $database, 'maybe_upgrade', 5, 0 );
 		$this->loader->add_action( 'plugins_loaded', 'YBY_Addon_Registry', 'discover', 15, 0 );
