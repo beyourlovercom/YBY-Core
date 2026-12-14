@@ -16,3 +16,12 @@ WWW HPOS order 42746 (#42746-TX218Y) was paid and its order note records Complet
 6. Verify all real affected orders individually: list + search + detail correct slug, status tab count, native REST and connected API readback, original order/payment/transaction/tracking and note counts unchanged, no extra notifications/stock movements/shipments, ERP readback and no regression of Processing/Completed/Refunded/Cancelled. Resume writers only after both applications and all data checks pass. Never mark production PASS from harness results alone.
 
 Sources: WooCommerce HPOS schema https://developer.woocommerce.com/2022/09/15/high-performance-order-storage-database-schema/ and upstream truncation issue https://github.com/woocommerce/woocommerce/issues/70266 .
+
+
+## U6 follow-up: native paid readback
+
+The signed v2.3.14 package was installed in a disposable WordPress 7.1.3 / WooCommerce 11.2.1 / MySQL 8.4 fixture. HPOS authority and status varchar(20), exact legacy-to-canonical compare-and-swap, duplicate-migration no-op, payment-date/transaction/tracking and note preservation, native order/list/filter and REST readback, Website Structure OFF/ON/OFF and post/meta retention passed. The fixture had no active compatibility mirror and no analytics status row for the synthetic order; production mirror/analytics validation remains open. Browser UAT on the actual WWW clone remains open.
+
+The confirmed delivered fixture's native WC_Order::is_paid() returned false despite its stored paid date. WC_Order::needs_payment() returned false. The global wc_get_is_paid_statuses() list is also used to trigger woocommerce_order_payment_status_changed on transitions, so do not simply add delivered to that list. Apply an object-level read-only filter to delivered with a real stored date_paid (edit context); preserve all other statuses and do not infer payment for missing dates or legacy/truncated states. Other global paid-status consumers and connected-tool enum compatibility must be assessed separately; do not claim broad accounting compatibility from this filter. No change to payment, stock, order-note or email event execution.
+
+The v2.3.14 release tag and signed artifact are immutable. This follow-up must receive a fresh version and full release validation before installation; do not overwrite the tagged package. U7/U8 remain gated by actual production preflight, backup and per-order evidence.
