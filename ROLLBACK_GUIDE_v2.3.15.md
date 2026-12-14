@@ -1,0 +1,3 @@
+# Andy Core 2.3.15 - Unified Rollback Guide
+
+Hold competing status writers and restore only a verified exact prior installed plugin and matching ERP release when required. The immutable v2.3.14 signed artifact is retained as a code checkpoint, not evidence that it is installed or suitable for production. Preserve Website Structure data, yby_lead_notifications, mail isolation, payment evidence, inventory, logistics and notes. If historical statuses were migrated, restore only verified backed-up per-order status fields after confirming current rows and reconcile authoritative/mirror/cache/analytics state. Never restore an old whole production database over new customer activity. Follow docs/incidents/WWW-DELIVERED-STATUS-20261214.md.

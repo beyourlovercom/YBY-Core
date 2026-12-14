@@ -1,0 +1,3 @@
+# Andy Core 2.3.15 - Unified Upgrade Guide
+
+Use the verified signed ZIP, checksum and source commit. Preserve exact prior installed plugin, yby_lead_notifications, inquiry isolation, module options and all order data. Install once from the verified current runtime, not sequentially through earlier releases. Rehearse on isolated Local: Website Structure OFF/ON/OFF, native status registration, HPOS lookup/search/detail, native REST, confirmed and unconfirmed paid readback and payment-event protection. Follow the production preflight, exact allowlist, backup, writer isolation, migration and ERP #1174 coordination gates in docs/incidents/WWW-DELIVERED-STATUS-20261214.md. No activation-time migration or global paid-status list changes. No public Stable promotion.

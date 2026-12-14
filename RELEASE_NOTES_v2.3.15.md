@@ -1,0 +1,3 @@
+# Andy Core 2.3.15 - Unified Release Hotfix
+
+Cumulative release from immutable v2.3.14, including PR #340 and #341. PR #342 only adds native delivered order-object paid readback based on the stored positive date_paid in edit context. No global paid-status list expansion or payment-status transition event change; missing evidence remains unpaid, other statuses retain native behavior. Preserve yby_lead_notifications, inquiry mail isolation, default-OFF Website Structure, all order and payment data, and existing schemas. Global paid-status report consumers and connected-tool enum compatibility remain separately gated. No automatic migration or production deployment.
