@@ -6,6 +6,7 @@
  * independent plugin lifecycles remain authoritative.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
+require_once __DIR__ . '/class-yby-andy-l3-registry-v1.php';
 
 final class YBY_Andy_OS_Navigation {
 	const ROOT = 'yby-os';
@@ -405,7 +406,7 @@ final class YBY_Andy_OS_Navigation {
 			// no extra WordPress top-level or second-level menu.
 			$add( '后台登录', 'admin.php?page=yby-login-os', 'manage_options', 'login_os' );
 		}
-		return $items;
+		return YBY_Andy_L3_Registry_V1::extend( $items, $page );
 	}
 
 	/** Scoped presentation only. Controllers remain independent. */
