@@ -163,6 +163,10 @@ class YBY_Content_ERP_Contract {
 			return self::provider_failure( 'PROVIDER_UNAVAILABLE', 'WordPress post provider is unavailable.' );
 		}
 
+		if ( array_intersect( array( 'seo_title', 'meta_description', 'focus_keyword' ), array_keys( $input['seo'] ) ) && ! defined( 'RANK_MATH_VERSION' ) ) {
+			return self::provider_failure( 'PROVIDER_UNAVAILABLE', 'Rank Math SEO is not active.' );
+		}
+
 		$existing = self::find_bound_post_ids( $input['connection_key'], $input['erp_article_id'] );
 		if ( is_wp_error( $existing ) ) {
 			return $existing;
@@ -313,6 +317,18 @@ class YBY_Content_ERP_Contract {
 			}
 		}
 
+		// Only explicitly supplied values are changed; omitted fields stay intact.
+		foreach ( array( 'seo_title' => 'rank_math_title', 'meta_description' => 'rank_math_description', 'focus_keyword' => 'rank_math_focus_keyword' ) as $field => $key ) {
+			if ( ! array_key_exists( $field, $input['seo'] ) ) {
+				continue;
+			}
+			$expected = $input['seo'][ $field ];
+			update_post_meta( $post_id, $key, function_exists( 'wp_slash' ) ? wp_slash( $expected ) : $expected );
+			if ( $expected !== (string) get_post_meta( $post_id, $key, true ) ) {
+				return self::provider_failure( 'PROVIDER_SYNC_FAILED', 'Rank Math SEO metadata read-back did not match.' );
+			}
+		}
+
 		if ( 'noindex' === $input['seo']['indexing'] ) {
 			update_post_meta( $post_id, 'rank_math_robots', array( 'noindex', 'follow' ) );
 			$robots = get_post_meta( $post_id, 'rank_math_robots', true );
@@ -352,7 +368,8 @@ class YBY_Content_ERP_Contract {
 	 */
 	private static function seo( $value ) {
 		$keys = array( 'primary_keyword', 'search_intent', 'indexing' );
-		if ( ! is_array( $value ) || count( $value ) !== count( $keys ) || array_diff( $keys, array_keys( $value ) ) || array_diff( array_keys( $value ), $keys ) ) {
+		$optional = array( 'seo_title' => 200, 'meta_description' => 1000, 'focus_keyword' => 500 );
+		if ( ! is_array( $value ) || array_diff( $keys, array_keys( $value ) ) || array_diff( array_keys( $value ), array_merge( $keys, array_keys( $optional ) ) ) ) {
 			return self::validation_error();
 		}
 
@@ -376,6 +393,19 @@ class YBY_Content_ERP_Contract {
 			return self::validation_error();
 		}
 		$result['indexing'] = $value['indexing'];
+		foreach ( $optional as $key => $max ) {
+			if ( ! array_key_exists( $key, $value ) ) {
+				continue;
+			}
+			if ( ! is_string( $value[ $key ] ) || strlen( $value[ $key ] ) > $max ) {
+				return self::validation_error();
+			}
+			$clean = trim( wp_strip_all_tags( $value[ $key ] ) );
+			if ( '' === $clean ) {
+				return self::validation_error();
+			}
+			$result[ $key ] = $clean;
+		}
 
 		return $result;
 	}
