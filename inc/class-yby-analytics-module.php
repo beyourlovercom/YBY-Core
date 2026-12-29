@@ -79,6 +79,9 @@ class YBY_Analytics_Module {
 		$mode = get_option( 'yby_analytics_direct_collector_mode', 'off' );
 		if ( ! in_array( $mode, array( 'consent', 'live' ), true ) ) { return 'off'; }
 		$host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+		if ( 'local.beyourlover.com' === $host ) {
+			return 'consent' === $mode && defined( 'ANDY_BYL_ANALYTICS_LOCAL_UAT_ALLOWED' ) && true === ANDY_BYL_ANALYTICS_LOCAL_UAT_ALLOWED ? 'consent' : 'off';
+		}
 		if ( ! in_array( $host, array( 'www.beyourlover.com', 'beyourlover.com' ), true ) ) { return 'off'; }
 		if ( 'live' === $mode && ( ! defined( 'ANDY_BYL_ANALYTICS_DIRECT_LIVE_ALLOWED' ) || true !== ANDY_BYL_ANALYTICS_DIRECT_LIVE_ALLOWED ) ) { return 'off'; }
 		return in_array( $mode, array( 'off', 'consent', 'live' ), true ) ? $mode : 'off';
@@ -121,6 +124,7 @@ class YBY_Analytics_Module {
 		wp_enqueue_script( 'andy-analytics-direct', YBY_CORE_PLUGIN_URL . 'public/js/andy-analytics-direct.js', array( 'andy-cookieconsent' ), '0.3.1', true );
 		wp_localize_script( 'andy-analytics-direct', 'AndyBylAnalyticsPilot', array(
 			'mode' => $mode, 'pageKind' => $kind, 'existingConsentSource' => $source, 'existingConsentState' => $state,
+			'localUat' => 'local.beyourlover.com' === strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) ),
 			'endpoint' => 'live' === $mode ? 'https://collect-analytics.beyourlover.com/v1/byl/events' : '',
 		) );
 	}
