@@ -30,6 +30,6 @@ $kind='account';ok(!enqueue(),'account excluded');$kind='order-pay';ok(!enqueue(
 $kind='order-confirmation';$_GET=['key'=>'bad'];ok(!enqueue(),'invalid order key excluded');$_GET=['key'=>'synthetic-key'];$a=enqueue();ok($a[4][1][2]['pageKind']==='order-confirmation'&&strpos(json_encode($a),'synthetic-key')===false,'verified general stage only');
 $kind='cart';ok(enqueue()[4][1][2]['pageKind']==='cart','cart page category');
 define('ANDY_BYL_ANALYTICS_DIRECT_LIVE_ALLOWED',true);$mode='live';$kind='product';$a=enqueue();ok($a[4][1][2]['endpoint']==='https://collect-analytics.beyourlover.com/v1/byl/events','live exact independent endpoint');
-$host='https://local.beyourlover.com';$mode='consent';ok(!enqueue(),'local requires explicit UAT');define('ANDY_BYL_ANALYTICS_LOCAL_UAT_ALLOWED',true);$a=enqueue();ok($a[4][1][2]['localUat']===true&&$a[4][1][2]['endpoint']==='','local authorized consent only');$mode='live';ok(!enqueue(),'local live always denied');
+$host='https://local.beyourlover.com';$mode='consent';ok(!enqueue(),'local requires explicit UAT');define('ANDY_BYL_ANALYTICS_LOCAL_UAT_ALLOWED',true);$a=enqueue();ok($a[4][1][2]['localUat']==='1'&&$a[4][1][2]['endpoint']==='','local authorized consent only');$mode='live';ok(!enqueue(),'local live always denied');
 ok(YBY_Analytics_Consent_Adapter::runtime_config()['writes_google_consent']===false,'GTM consent unchanged');
 echo "TOTAL $n\n";

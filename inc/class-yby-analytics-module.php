@@ -124,7 +124,8 @@ class YBY_Analytics_Module {
 		wp_enqueue_script( 'andy-analytics-direct', YBY_CORE_PLUGIN_URL . 'public/js/andy-analytics-direct.js', array( 'andy-cookieconsent' ), '0.3.1', true );
 		wp_localize_script( 'andy-analytics-direct', 'AndyBylAnalyticsPilot', array(
 			'mode' => $mode, 'pageKind' => $kind, 'existingConsentSource' => $source, 'existingConsentState' => $state,
-			'localUat' => 'local.beyourlover.com' === strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) ),
+			// wp_localize_script serializes scalar top-level values as strings.
+			'localUat' => 'local.beyourlover.com' === strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) ) ? '1' : '0',
 			'endpoint' => 'live' === $mode ? 'https://collect-analytics.beyourlover.com/v1/byl/events' : '',
 		) );
 	}
