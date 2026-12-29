@@ -1,0 +1,3 @@
+# Andy Core v2.3.16 rollback guide
+
+First set the specific direct collector option off and close its independently controlled 007 intake. Keep existing GTM4WP/provider, Woo checkout/accounting and consent state intact. If source upgrade must be reverted, use only the existing approved site-specific backup/rollback procedure to restore exact previous v2.3.15 plugin files; preserve database and yby_lead_notifications, unrelated files, site ACLs and order data. No standalone package upload, no broad updater channel changes, no production analytics event deletion. Reverify existing homepage/admin/checkout and zero new direct requests. Do not touch other sites or unrelated service processes.
