@@ -8,7 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 class YBY_Analytics_Module {
 	const MODULE_ID = 'analytics';
-	const VERSION = '1.0.0';
+	const VERSION = '1.1.0';
 
 	public static function register_module() {
 		return YBY_Module_Registry::register(
@@ -35,7 +35,7 @@ class YBY_Analytics_Module {
 						'enqueue' => array( __CLASS__, 'enqueue_diagnostics' ),
 						'condition' => array( __CLASS__, 'should_enqueue_diagnostics' ),
 						'priority' => 30,
-						'handles' => array( 'andy-analytics-diagnostics' ),
+						'handles' => array( 'andy-analytics-diagnostics', 'andy-cookieconsent', 'andy-analytics-preferences', 'andy-analytics-direct' ),
 					),
 				),
 				'dependencies' => array( 'core_runtime', 'module_registry' ),
@@ -71,6 +71,58 @@ class YBY_Analytics_Module {
 				'cleanupPolicy' => 'diagnose_only',
 			)
 		);
+		self::enqueue_direct_collector();
+	}
+
+	// Optional BYL-only direct collector. GTM settings and consent adapter remain unchanged.
+	public static function direct_collector_mode() {
+		$mode = get_option( 'yby_analytics_direct_collector_mode', 'off' );
+		if ( ! in_array( $mode, array( 'consent', 'live' ), true ) ) { return 'off'; }
+		$host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+		if ( ! in_array( $host, array( 'www.beyourlover.com', 'beyourlover.com' ), true ) ) { return 'off'; }
+		if ( 'live' === $mode && ( ! defined( 'ANDY_BYL_ANALYTICS_DIRECT_LIVE_ALLOWED' ) || true !== ANDY_BYL_ANALYTICS_DIRECT_LIVE_ALLOWED ) ) { return 'off'; }
+		return in_array( $mode, array( 'off', 'consent', 'live' ), true ) ? $mode : 'off';
+	}
+	public static function direct_page_kind() {
+		if ( is_admin() || is_user_logged_in() || is_404() || is_search() || is_feed() || is_preview() || ( function_exists( 'is_account_page' ) && is_account_page() ) ) { return ''; }
+		if ( function_exists( 'is_order_received_page' ) && is_order_received_page() ) {
+			if ( ! function_exists( 'wc_get_order' ) ) { return ''; }
+			$id = absint( get_query_var( 'order-received' ) );
+			$order = $id ? wc_get_order( $id ) : false;
+			$key = isset( $_GET['key'] ) && is_string( $_GET['key'] ) ? sanitize_text_field( wp_unslash( $_GET['key'] ) ) : '';
+			return $order && '' !== $key && hash_equals( (string) $order->get_order_key(), $key ) ? 'order-confirmation' : '';
+		}
+		if ( function_exists( 'is_cart' ) && is_cart() ) { return 'cart'; }
+		if ( function_exists( 'is_checkout' ) && is_checkout() ) {
+			if ( function_exists( 'is_wc_endpoint_url' ) && is_wc_endpoint_url() ) { return ''; }
+			return 'checkout';
+		}
+		if ( is_front_page() ) { return 'home'; }
+		if ( function_exists( 'is_product' ) && is_product() ) { return 'product'; }
+		foreach ( array( 'is_shop', 'is_product_category', 'is_product_tag' ) as $check ) {
+			if ( function_exists( $check ) && call_user_func( $check ) ) { return 'catalog'; }
+		}
+		if ( is_home() || is_singular( 'post' ) || is_category() || is_tag() ) { return 'blog'; }
+		return '';
+	}
+	public static function enqueue_direct_collector() {
+		$mode = self::direct_collector_mode();
+		if ( 'off' === $mode || ! class_exists( 'YBY_Analytics_Consent_Adapter' ) ) { return; }
+		$kind = self::direct_page_kind();
+		if ( '' === $kind ) { return; }
+		$consent = YBY_Analytics_Consent_Adapter::direct_collector_context();
+		$source = $consent['source'];
+		$state = $consent['state'];
+		// External CMP integration needs verified live-client signals, not cached PHP consent.
+		if ( ! $consent['eligible'] ) { return; }
+		wp_enqueue_style( 'andy-cookieconsent', YBY_CORE_PLUGIN_URL . 'public/vendor/cookieconsent-3.3.1/cookieconsent.css', array(), '3.3.1' );
+		wp_enqueue_style( 'andy-analytics-preferences', YBY_CORE_PLUGIN_URL . 'public/css/andy-analytics-direct.css', array( 'andy-cookieconsent' ), '0.3.1' );
+		wp_enqueue_script( 'andy-cookieconsent', YBY_CORE_PLUGIN_URL . 'public/vendor/cookieconsent-3.3.1/cookieconsent.umd.js', array(), '3.3.1', true );
+		wp_enqueue_script( 'andy-analytics-direct', YBY_CORE_PLUGIN_URL . 'public/js/andy-analytics-direct.js', array( 'andy-cookieconsent' ), '0.3.1', true );
+		wp_localize_script( 'andy-analytics-direct', 'AndyBylAnalyticsPilot', array(
+			'mode' => $mode, 'pageKind' => $kind, 'existingConsentSource' => $source, 'existingConsentState' => $state,
+			'endpoint' => 'live' === $mode ? 'https://collect-analytics.beyourlover.com/v1/byl/events' : '',
+		) );
 	}
 
 	public static function defaults() {
