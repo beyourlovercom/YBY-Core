@@ -47,6 +47,22 @@ class YBY_Analytics_Consent_Adapter {
 		return '' !== $source ? $source : 'existing_runtime';
 	}
 
+	/**
+	 * Read-only eligibility for the independent BYL opt-in UI. Existing external
+	 * CMP/source takes precedence, even when its state is unknown. A cached
+	 * granted snapshot cannot authorize the direct collector.
+	 */
+	public static function direct_collector_context() {
+		$source = self::source();
+		$state = self::state()['analytics_storage'];
+		return array(
+			'eligible' => 'existing_runtime' === $source && 'unknown' === $state,
+			'source' => $source,
+			'state' => $state,
+			'policy' => 'direct_optional_only_no_gtm_mutation',
+		);
+	}
+
 	public static function runtime_config() {
 		return array(
 			'mode' => self::MODE,
