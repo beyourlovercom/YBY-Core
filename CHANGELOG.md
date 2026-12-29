@@ -1,3 +1,9 @@
+## v2.3.16 - 2026-12-29 (signed release candidate)
+
+- Existing Analytics module V1.1 with native MIT CookieConsent v3.3.1 (self-hosted exact upstream), explicit optional analytics, reopen preferences and withdrawal.
+- Existing consent provider runtime preserved and external CMP/GTM signals suppress second UI. BYL-only global page-category tracking remains default OFF and separately armed.
+- Preserve v2.3.15 and all prior behavior, schema, signed updater allowlist and notification outbox. No independent plugin, new site, upload or automatic rollout.
+
 ## v2.3.15 - 2026-12-14 (manual-install candidate)
 
 - Cumulative hotfix: preserve all v2.3.14 unified release functionality, including delivered status, optional Website Structure and v2.3.12 mail isolation.

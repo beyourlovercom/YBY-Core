@@ -2,6 +2,14 @@
 
 Andy Core is the shared WordPress foundation plugin for managed websites.
 
+## v2.3.16 signed release candidate (2026-12-29)
+
+- Product version: `2.3.16` (Analytics Consent V1.1, PR #343).
+- Database version: `1.5.0`; Updater compatibility database version: `1.4.0`.
+- Native CookieConsent v3.3.1 MIT, existing Andy Core Analytics module; default OFF, BYL-only independent collector, explicit consent and separate live release gates.
+- Existing GTM4WP, WooCommerce and all v2.3.15 functionality preserved. No automatic deployment, public collection, schema or updater policy changes.
+- See [Analytics direct collector contract](docs/ANALYTICS_DIRECT_COLLECTOR_V1.1.md).
+
 ## v2.3.15 manual-install candidate (2026-12-14)
 
 - Product version: `2.3.15` (Unified Release Hotfix, PR #342).

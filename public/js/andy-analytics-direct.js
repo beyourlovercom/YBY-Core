@@ -2,7 +2,7 @@
 'use strict';
 var cfg=window.AndyBylAnalyticsPilot,cc=window.CookieConsent;
 var kinds=['home','catalog','product','blog','cart','checkout','order-confirmation'],host='https://collect-analytics.beyourlover.com/v1/byl/events';
-if(!cfg||!cc||cfg.existingConsentSource!=='existing_runtime'||cfg.existingConsentState!=='unknown'||location.protocol!=='https:'||['www.beyourlover.com','beyourlover.com'].indexOf(location.hostname)<0||kinds.indexOf(cfg.pageKind)<0)return;
+if(!cfg||!cc||cfg.existingConsentSource!=='existing_runtime'||cfg.existingConsentState!=='unknown'||location.protocol!=='https:'||(['www.beyourlover.com','beyourlover.com'].indexOf(location.hostname)<0&&!(location.hostname==='local.beyourlover.com'&&cfg.localUat===true&&cfg.mode==='consent'))||kinds.indexOf(cfg.pageKind)<0)return;
 var live=cfg.mode==='live',consentOnly=cfg.mode==='consent';
 if((!live&&!consentOnly)||(live&&cfg.endpoint!==host)||(consentOnly&&cfg.endpoint!==''))return;
 var sessionKey='andy_byl_session_v2',sent=false;
