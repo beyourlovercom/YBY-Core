@@ -79,6 +79,12 @@ jobs:
           set -euo pipefail
           site="$RUNNER_TEMP/p0-wordpress"
           ANDY_P0_SYNTHETIC_DB=1 php "$RUNNER_TEMP/wp-cli.phar" eval-file "$GITHUB_WORKSPACE/tests/v181-wp-localize-direct-collector.php" --path="$site"
+      - name: Actual WordPress Analytics native owner settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/p0-wordpress"
+          ANDY_P0_SYNTHETIC_DB=1 php "$RUNNER_TEMP/wp-cli.phar" eval-file "$GITHUB_WORKSPACE/tests/v181-analytics-owner-settings-wordpress.php" --path="$site"
       - name: Press native Pages entry and real data isolation
         shell: bash
         run: |

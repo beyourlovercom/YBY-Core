@@ -138,6 +138,10 @@ class YBY_Admin {
 			$this->render_modules_page();
 			return;
 		}
+		if ( 'analytics' === $tab ) {
+			$this->render_analytics_settings();
+			return;
+		}
 		if ( 'addons' === $tab ) {
 			$this->render_addons_page();
 			return;
@@ -197,6 +201,7 @@ class YBY_Admin {
 			$tabs['inquiry-notification'] = '询盘通知';
 		}
 		if ( YBY_Module_Registry::is_enabled( 'connector' ) ) { $tabs['wp-api'] = '接口'; }
+		if ( ! empty( YBY_Module_Registry::module( 'analytics' ) ) ) { $tabs['analytics'] = '分析与隐私'; }
 		if ( ! empty( YBY_Module_Registry::module( 'article_toc' ) ) ) { $tabs['article-toc'] = '文章目录'; }
 		$tabs['system-status'] = '状态';
 		$tabs['updates'] = '更新';
@@ -215,6 +220,29 @@ class YBY_Admin {
 		$modules = YBY_Module_Registry::modules();
 		$enabled = YBY_Module_Registry::enabled_modules();
 		include YBY_CORE_PLUGIN_DIR . 'admin/views/modules-page.php';
+	}
+
+	protected function render_analytics_settings() {
+		if ( ! $this->security->can_manage_settings() || ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Permission denied.', 'yby-core' ) );
+		}
+		$tab = 'analytics';
+		$notice = '';
+		$notice_type = 'success';
+		if ( isset( $_POST['yby_analytics_direct_submit'] ) ) {
+			check_admin_referer( 'yby_analytics_direct_save', 'yby_analytics_direct_nonce' );
+			$raw = isset( $_POST['yby_analytics_direct_mode'] ) && is_string( $_POST['yby_analytics_direct_mode'] )
+				? wp_unslash( $_POST['yby_analytics_direct_mode'] ) : null;
+			if ( YBY_Analytics_Module::save_direct_collector_mode( $raw ) ) {
+				$notice = '分析与隐私设置已保存；不会改变 GTM4WP 或其他模块。';
+			} else {
+				$notice = '此模式未获授权或无效，原有设置保持不变。';
+				$notice_type = 'error';
+			}
+		}
+		$policy = YBY_Analytics_Module::direct_collector_policy();
+		$analytics_settings = YBY_Analytics_Module::get_settings();
+		include YBY_CORE_PLUGIN_DIR . 'admin/views/analytics-settings.php';
 	}
 
 	protected function render_addons_page() {

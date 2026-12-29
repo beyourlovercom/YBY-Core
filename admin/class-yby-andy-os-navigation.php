@@ -396,6 +396,9 @@ final class YBY_Andy_OS_Navigation {
 				if ( 'wp-api' === $tab && ! YBY_Module_Registry::is_enabled( 'connector' ) ) { continue; }
 				$add( $label, 'admin.php?page=yby-core&tab='.$tab, 'andy_core_settings_manage' );
 			}
+			if ( ! empty( YBY_Module_Registry::module( 'analytics' ) ) && current_user_can( 'manage_options' ) ) {
+				$add( '分析与隐私', 'admin.php?page=yby-core&tab=analytics', 'andy_core_settings_manage' );
+			}
 			if ( YBY_Module_Registry::is_enabled( 'article_toc' ) ) {
 				$add( '文章目录', 'admin.php?page=yby-core&tab=article-toc', 'andy_core_settings_manage' );
 			}
