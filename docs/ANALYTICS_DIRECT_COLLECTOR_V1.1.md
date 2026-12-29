@@ -9,3 +9,6 @@ Tests: 007 PHP 16 contract assertions; JS harness; real isolated Edge CookieCons
 
 ## Explicit LOCAL acceptance (2026-12-29)
 Only local.beyourlover.com, with existing module enabled, exact consent mode and ANDY_BYL_ANALYTICS_LOCAL_UAT_ALLOWED true, may show the native optional consent UI for real LOCAL site acceptance. Endpoint empty; the live mode is always denied on LOCAL even if production live constant is set. No localhost or other host aliases, no collector destination, no real visitor data. 007 PHP19/19, JS harness, isolated real Edge14/14 including LOCAL unarmed/consent-only/live-denied. Actual LOCAL site acceptance remains pending; WWW untouched.
+
+## Actual LOCAL UAT type correction
+Actual LOCAL native preview via 007 loaded new signed package and all four assets HTTP200; WordPress serialized localized PHP boolean as string `"1"`, which strict JS boolean gate rejected. Explicit localization string `1`/`0` and exact true/`1` acceptance fix; false/`0`/unknown/numeric values remain denied. No broader truthiness, no host or production live change. Real WordPress `wp_localize_script` serialized regression added to P0 disposable WP. Original 2.3.16 candidate has never been tagged/publicly released; revised signed candidate same version only for LOCAL test.
