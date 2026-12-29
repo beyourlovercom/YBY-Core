@@ -117,6 +117,8 @@ jobs:
           unzip -p "$package" yby-core/inc/class-yby-database.php | grep -F 'create_notification_table'
           php tests/woocommerce-completed-delivered-status-harness.php
           unzip -p "$package" yby-core/inc/class-yby-connector.php | grep -F 'delivered_order_is_paid'
+          php tests/v181-analytics-owner-settings-harness.php
+          unzip -Z1 "$package" | grep -Fx 'yby-core/admin/views/analytics-settings.php'
           php tests/v181-direct-collector-harness.php
           node tests/v181-direct-collector-harness.js
           unzip -Z1 "$package" | grep -Fx 'yby-core/public/vendor/cookieconsent-3.3.1/LICENSE'

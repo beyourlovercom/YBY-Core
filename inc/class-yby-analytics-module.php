@@ -15,7 +15,7 @@ class YBY_Analytics_Module {
 			self::MODULE_ID,
 			array(
 				'name' => 'Analytics / GTM',
-				'description' => '统一 Analytics 控制层：事件契约、Site Profile、GTM4WP Adapter、Consent Adapter 与重复 GTM 诊断。',
+				'description' => '统一 Analytics / GTM 控制层与独立 BYL 可选分析同意设置。默认关闭，不改变 GTM4WP。',
 				'version' => self::VERSION,
 				'schema_version' => '1',
 				'default_enabled' => false,
@@ -24,7 +24,7 @@ class YBY_Analytics_Module {
 				'boot' => array( __CLASS__, 'boot' ),
 				'settings' => array(
 					'page' => YBY_Helpers::admin_page_slug(),
-					'tab' => 'modules',
+					'tab' => 'analytics',
 				),
 				'storage' => array(
 					'option_key' => 'yby_analytics_settings_v1',
@@ -86,6 +86,40 @@ class YBY_Analytics_Module {
 		if ( 'live' === $mode && ( ! defined( 'ANDY_BYL_ANALYTICS_DIRECT_LIVE_ALLOWED' ) || true !== ANDY_BYL_ANALYTICS_DIRECT_LIVE_ALLOWED ) ) { return 'off'; }
 		return in_array( $mode, array( 'off', 'consent', 'live' ), true ) ? $mode : 'off';
 	}
+	/** Exact owner-facing choices; the browser cannot arm a server release. */
+	public static function direct_collector_policy() {
+		$host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+		$local = 'local.beyourlover.com' === $host;
+		$production = in_array( $host, array( 'www.beyourlover.com', 'beyourlover.com' ), true );
+		$module_enabled = YBY_Module_Registry::is_enabled( self::MODULE_ID );
+		$local_gate = $local && defined( 'ANDY_BYL_ANALYTICS_LOCAL_UAT_ALLOWED' ) && true === ANDY_BYL_ANALYTICS_LOCAL_UAT_ALLOWED;
+		$live_gate = $production && defined( 'ANDY_BYL_ANALYTICS_DIRECT_LIVE_ALLOWED' ) && true === ANDY_BYL_ANALYTICS_DIRECT_LIVE_ALLOWED;
+		$consent = class_exists( 'YBY_Analytics_Consent_Adapter' )
+			? YBY_Analytics_Consent_Adapter::direct_collector_context()
+			: array( 'eligible' => false, 'source' => 'unavailable', 'state' => 'unknown' );
+		$modes = array( 'off' );
+		if ( $production || $local_gate ) { $modes[] = 'consent'; }
+		if ( $live_gate && $module_enabled && $consent['eligible'] ) { $modes[] = 'live'; }
+		$stored = get_option( 'yby_analytics_direct_collector_mode', 'off' );
+		$stored = in_array( $stored, array( 'off', 'consent', 'live' ), true ) ? $stored : 'off';
+		$effective = $module_enabled && $consent['eligible'] ? self::direct_collector_mode() : 'off';
+		return array(
+			'host' => $host, 'local' => $local, 'production' => $production,
+			'module_enabled' => $module_enabled, 'local_gate' => $local_gate,
+			'live_gate' => $live_gate, 'consent' => $consent, 'allowed_modes' => $modes,
+			'stored_mode' => $stored, 'effective_mode' => $effective,
+			'endpoint' => 'https://collect-analytics.beyourlover.com/v1/byl/events',
+		);
+	}
+
+	public static function save_direct_collector_mode( $mode ) {
+		if ( ! current_user_can( 'manage_options' ) || ! is_string( $mode ) ) { return false; }
+		$policy = self::direct_collector_policy();
+		if ( ! in_array( $mode, $policy['allowed_modes'], true ) ) { return false; }
+		if ( get_option( 'yby_analytics_direct_collector_mode', 'off' ) === $mode ) { return true; }
+		return update_option( 'yby_analytics_direct_collector_mode', $mode, false );
+	}
+
 	public static function direct_page_kind() {
 		if ( is_admin() || is_user_logged_in() || is_404() || is_search() || is_feed() || is_preview() || ( function_exists( 'is_account_page' ) && is_account_page() ) ) { return ''; }
 		if ( function_exists( 'is_order_received_page' ) && is_order_received_page() ) {
