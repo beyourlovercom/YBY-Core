@@ -13,14 +13,14 @@ function wp_localize_script(...$v){$GLOBALS['assets'][]=['cfg',$v];}
 function is_admin(){return false;}function is_user_logged_in(){return $GLOBALS['logged'];}function is_404(){return false;}function is_search(){return false;}function is_feed(){return false;}function is_preview(){return false;}function is_account_page(){return $GLOBALS['kind']==='account';}
 function is_order_received_page(){return $GLOBALS['kind']==='order-confirmation';}function is_cart(){return $GLOBALS['kind']==='cart';}function is_checkout(){return $GLOBALS['kind']==='checkout'||$GLOBALS['kind']==='order-pay';}function is_wc_endpoint_url(){return $GLOBALS['kind']==='order-pay';}
 function is_front_page(){return $GLOBALS['kind']==='home';}function is_product(){return $GLOBALS['kind']==='product';}function is_shop(){return $GLOBALS['kind']==='catalog';}function is_product_category(){return false;}function is_product_tag(){return false;}function is_home(){return false;}function is_singular($s){return $GLOBALS['kind']==='blog';}function is_category(){return false;}function is_tag(){return false;}
-function absint($v){return abs((int)$v);}function get_query_var($v){return 23;}function wc_get_order($v){return new class {function get_order_key(){return 'synthetic-key';}};}function wp_unslash($v){return $v;}function sanitize_text_field($v){return $v;}
+function absint($v){return abs((int)$v);}function get_query_var($v){return 23;}function wc_get_order($v){return new class {function get_order_key(){return 'synthetic-key';}};}function wp_unslash($v){return $v;}function sanitize_text_field($v){return $v;} function sanitize_textarea_field($v){return $v;} function wp_json_encode($v){return json_encode($v);}
 require __DIR__.'/../inc/class-yby-analytics-consent-adapter.php';require __DIR__.'/../inc/class-yby-analytics-module.php';
 $n=0;function ok($v,$name){if(!$v)throw new RuntimeException($name);echo "PASS $name\n";$GLOBALS['n']++;}
 function enqueue(){ $GLOBALS['assets']=[];YBY_Analytics_Module::enqueue_direct_collector();return $GLOBALS['assets'];}
 ok(!enqueue(),'default off');
 $mode='live';ok(!enqueue(),'live requires explicit arming');
 $mode='consent';$a=enqueue();ok(count($a)===5&&$a[4][1][2]['endpoint']===''&&$a[4][1][2]['pageKind']==='home','consent only deps');
-ok($a[3][1][2]===['andy-cookieconsent'],'native vendor dependency');
+ok($a[3][1][2]===['andy-cookieconsent'],'native vendor dependency');ok(count($a[4][1][2]['copy'])===24&&$a[4][1][2]['copy']['banner_title']==="Hello lover, it's cookie time!"&&strpos($a[3][1][3],'0.3.2-')===0,'copy defaults and cache version');
 $source='external_cmp';ok(!enqueue(),'external unknown no duplicate consent');
 $source='existing_runtime';$state='denied';ok(!enqueue(),'existing denied');
 $state='granted';ok(!enqueue(),'cached existing granted not authorization');

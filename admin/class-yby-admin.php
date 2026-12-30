@@ -255,6 +255,13 @@ class YBY_Admin {
 				$notice = '模块切换无效、依赖不可用或存在已保存的 Live 模式。原有设置保持不变。';
 				$notice_type = 'error';
 			}
+		} elseif ( isset( $_POST['yby_analytics_copy_action'] ) ) {
+			check_admin_referer( 'yby_analytics_copy_save', 'yby_analytics_copy_nonce' );
+			$action = is_string( $_POST['yby_analytics_copy_action'] ) ? wp_unslash( $_POST['yby_analytics_copy_action'] ) : null;
+			$raw = isset( $_POST['yby_analytics_copy'] ) && is_array( $_POST['yby_analytics_copy'] ) ? wp_unslash( $_POST['yby_analytics_copy'] ) : null;
+			$ok = 'reset' === $action ? YBY_Analytics_Module::reset_consent_copy() : ( 'save' === $action && YBY_Analytics_Module::save_consent_copy( $raw ) );
+			$notice = $ok ? ( 'reset' === $action ? 'CookieConsent 文案已恢复默认。' : 'CookieConsent 文案已保存。' ) : '文案未保存：请填写所有项目，使用纯文本并检查长度。原有设置保持不变。';
+			$notice_type = $ok ? 'success' : 'error';
 		} elseif ( isset( $_POST['yby_analytics_direct_submit'] ) ) {
 			check_admin_referer( 'yby_analytics_direct_save', 'yby_analytics_direct_nonce' );
 			$raw = isset( $_POST['yby_analytics_direct_mode'] ) && is_string( $_POST['yby_analytics_direct_mode'] )
@@ -268,6 +275,8 @@ class YBY_Admin {
 		}
 		$policy = YBY_Analytics_Module::direct_collector_policy();
 		$analytics_settings = YBY_Analytics_Module::get_settings();
+		$consent_copy = YBY_Analytics_Module::consent_copy();
+		$consent_copy_fields = YBY_Analytics_Module::consent_copy_fields();
 		include YBY_CORE_PLUGIN_DIR . 'admin/views/analytics-settings.php';
 	}
 
