@@ -24,6 +24,14 @@ try{
  $nonce=wp_create_nonce('yby_analytics_direct_save');
  $h=render_andy_admin(['yby_analytics_direct_submit'=>'1','yby_analytics_direct_nonce'=>$nonce,'yby_analytics_direct_mode'=>'consent']);
  check_andy_admin(get_option('yby_analytics_direct_collector_mode')==='consent'&&YBY_Analytics_Module::direct_collector_policy()['effective_mode']==='off','actual nonce-protected consent save, disabled module stays off');
+ $toggle=wp_create_nonce('yby_analytics_module_toggle');
+ check_andy_admin(strpos($h,'开启 Analytics 模块')!==false&&strpos($h,'yby_analytics_module_nonce')!==false,'same page switch visible');
+ $h=render_andy_admin(['yby_analytics_module_submit'=>'1','yby_analytics_module_nonce'=>$toggle,'yby_analytics_module_enabled'=>'1']);
+ check_andy_admin(YBY_Module_Registry::is_enabled('analytics')&&get_option('yby_analytics_direct_collector_mode')==='consent'&&array_values(array_diff(YBY_Module_Registry::enabled_modules(),['analytics']))===$ids&&strpos($h,'关闭 Analytics 模块')!==false,'same page enable preserves consent and other modules');
+ $h=render_andy_admin(['yby_analytics_module_submit'=>'1','yby_analytics_module_nonce'=>$toggle,'yby_analytics_module_enabled'=>['1']]);
+ check_andy_admin(YBY_Module_Registry::is_enabled('analytics'),'malformed switch rejected');
+ $h=render_andy_admin(['yby_analytics_module_submit'=>'1','yby_analytics_module_nonce'=>$toggle,'yby_analytics_module_enabled'=>'0']);
+ check_andy_admin(!YBY_Module_Registry::is_enabled('analytics')&&get_option('yby_analytics_direct_collector_mode')==='consent'&&YBY_Module_Registry::enabled_modules()===$ids&&strpos($h,'开启 Analytics 模块')!==false,'same page disable preserves consent and other modules');
  $h=render_andy_admin(['yby_analytics_direct_submit'=>'1','yby_analytics_direct_nonce'=>$nonce,'yby_analytics_direct_mode'=>'live']);
  check_andy_admin(get_option('yby_analytics_direct_collector_mode')==='consent'&&strpos($h,'原有设置保持不变')!==false,'actual forged local live rejected');
  $h=render_andy_admin(['yby_analytics_direct_submit'=>'1','yby_analytics_direct_nonce'=>$nonce,'yby_analytics_direct_mode'=>['off']]);
