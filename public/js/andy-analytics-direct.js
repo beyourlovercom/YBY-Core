@@ -6,6 +6,11 @@ if(!cfg||!cc||cfg.existingConsentSource!=='existing_runtime'||cfg.existingConsen
 var live=cfg.mode==='live',consentOnly=cfg.mode==='consent';
 if((!live&&!consentOnly)||(live&&cfg.endpoint!==host)||(consentOnly&&cfg.endpoint!==''))return;
 var sessionKey='andy_byl_session_v2',sent=false;
+var defaultCopy={"banner_title":"Hello lover, it's cookie time!","banner_description":"We use cookies to make this website work, to understand how it is used and to show you relevant ads.","banner_accept":"Accept all","banner_reject":"Reject all","banner_manage":"Manage preferences","footer_privacy":"Privacy Policy","footer_terms":"Terms and conditions","floating_manage":"Manage preferences","preferences_title":"Consent Preferences Center","preferences_accept":"Accept all","preferences_reject":"Reject all","preferences_save":"Save preferences","preferences_close":"Close","usage_title":"Cookie Usage","usage_description":"We use cookies to make this website work and to improve your experience. You can choose which categories to allow below and change your choice at any time. For more details, read our","usage_privacy":"Privacy Policy","necessary_title":"Strictly Necessary Cookies","necessary_status":"Always Enabled","necessary_description":"Stores only your consent preference. It is not used as an analytics identity.","analytics_title":"Analytics Cookies","analytics_description":"General page categories, broad source, country and device. Temporary random 30-minute session only. No purchase IDs or specific product details. This analytics option does not enable advertising tracking.","more_title":"More information","more_description":"If you have any questions about our cookie policy or your choices, please","more_contact":"contact us"},copy=cfg.copy&&typeof cfg.copy==='object'?cfg.copy:{};
+function rawText(k){return typeof copy[k]==='string'&&copy[k].trim()?copy[k]:defaultCopy[k]}
+function safeText(k){return rawText(k).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function fixedLink(href,k){return '<a href="'+href+'">'+safeText(k)+'</a>'}
+
 function clearSession(){try{sessionStorage.removeItem(sessionKey)}catch(e){}}
 function privacyBlocked(){return navigator.globalPrivacyControl===true||navigator.doNotTrack==='1'||window.doNotTrack==='1'}
 function externalSignal(){
@@ -26,7 +31,7 @@ function send(){if(blocked()||!cc.acceptedCategory('analytics')){clearSession();
  fetch(host,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',mode:'cors',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',keepalive:true,body:JSON.stringify(e)}).catch(function(){});
 }
 if(blocked()){clearSession();return}
-function preferencesLink(){if(document.getElementById('andy-analytics-preferences-link'))return;var a=document.createElement('button');a.type='button';a.id='andy-analytics-preferences-link';a.className='andy-analytics-preferences-link';a.textContent='Manage preferences';a.addEventListener('click',function(){cc.showPreferences()});document.body.appendChild(a)}
+function preferencesLink(){if(document.getElementById('andy-analytics-preferences-link'))return;var a=document.createElement('button');a.type='button';a.id='andy-analytics-preferences-link';a.className='andy-analytics-preferences-link';a.textContent=rawText('floating_manage');a.addEventListener('click',function(){cc.showPreferences()});document.body.appendChild(a)}
 function sync(){if(blocked()||!cc.acceptedCategory('analytics'))clearSession();else send()}
 window.addEventListener('focus',sync);
 cc.run({
@@ -36,12 +41,12 @@ cc.run({
  categories:{necessary:{enabled:true,readOnly:true},analytics:{enabled:false}},
  onConsent:sync,onChange:sync,
  language:{default:'en',translations:{en:{
- consentModal:{title:"Hello lover, it's cookie time!",description:'We use cookies to make this website work, to understand how it is used and to show you relevant ads.',acceptAllBtn:'Accept all',acceptNecessaryBtn:'Reject all',showPreferencesBtn:'Manage preferences',footer:'<a href="/privacy-policies/">Privacy Policy</a> · <a href="/terms-and-conditions/">Terms and conditions</a>'},
- preferencesModal:{title:'Consent Preferences Center',acceptAllBtn:'Accept all',acceptNecessaryBtn:'Reject all',savePreferencesBtn:'Save preferences',closeIconLabel:'Close',sections:[
- {title:'Cookie Usage',description:'We use cookies to make this website work and to improve your experience. You can choose which categories to allow below and change your choice at any time. For more details, read our <a href="/privacy-policies/">Privacy Policy</a>.'},
- {title:'Strictly Necessary Cookies · Always Enabled',description:'Stores only your consent preference. It is not used as an analytics identity.',linkedCategory:'necessary'},
- {title:'Analytics Cookies',description:'General page categories, broad source, country and device. Temporary random 30-minute session only. No purchase IDs or specific product details. This analytics option does not enable advertising tracking.',linkedCategory:'analytics'},
- {title:'More information',description:'If you have any questions about our cookie policy or your choices, please <a href="/contact-us/">contact us</a>.'}
+ consentModal:{title:safeText('banner_title'),description:safeText('banner_description'),acceptAllBtn:safeText('banner_accept'),acceptNecessaryBtn:safeText('banner_reject'),showPreferencesBtn:safeText('banner_manage'),footer:fixedLink('/privacy-policies/','footer_privacy')+' · '+fixedLink('/terms-and-conditions/','footer_terms')},
+ preferencesModal:{title:safeText('preferences_title'),acceptAllBtn:safeText('preferences_accept'),acceptNecessaryBtn:safeText('preferences_reject'),savePreferencesBtn:safeText('preferences_save'),closeIconLabel:rawText('preferences_close'),sections:[
+ {title:safeText('usage_title'),description:safeText('usage_description')+' '+fixedLink('/privacy-policies/','usage_privacy')+'.'},
+ {title:safeText('necessary_title')+' · '+safeText('necessary_status'),description:safeText('necessary_description'),linkedCategory:'necessary'},
+ {title:safeText('analytics_title'),description:safeText('analytics_description'),linkedCategory:'analytics'},
+ {title:safeText('more_title'),description:safeText('more_description')+' '+fixedLink('/contact-us/','more_contact')+'.'}
  ]}}}}
 }).then(function(){preferencesLink();sync()}).catch(function(){clearSession()});
 }());
