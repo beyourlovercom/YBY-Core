@@ -229,7 +229,33 @@ class YBY_Admin {
 		$tab = 'analytics';
 		$notice = '';
 		$notice_type = 'success';
-		if ( isset( $_POST['yby_analytics_direct_submit'] ) ) {
+		if ( isset( $_POST['yby_analytics_module_submit'] ) ) {
+			check_admin_referer( 'yby_analytics_module_toggle', 'yby_analytics_module_nonce' );
+			$requested = isset( $_POST['yby_analytics_module_enabled'] ) && is_string( $_POST['yby_analytics_module_enabled'] ) ? wp_unslash( $_POST['yby_analytics_module_enabled'] ) : null;
+			$policy = YBY_Analytics_Module::direct_collector_policy();
+			$id = YBY_Analytics_Module::MODULE_ID;
+			$valid = in_array( $requested, array( '0', '1' ), true );
+			$enable = '1' === $requested;
+			// A module switch cannot arm a previously stored Live mode; use the existing explicit Live gate.
+			if ( $valid && ( ! $enable || ( 'live' !== $policy['stored_mode'] && YBY_Module_Registry::dependencies_met( $id ) ) ) ) {
+				$before = YBY_Module_Registry::enabled_modules();
+				$next = array_values( array_diff( $before, array( $id ) ) );
+				if ( $enable ) { $next[] = $id; }
+				if ( $next !== $before ) { YBY_Module_Registry::save( $next ); }
+				$actual = YBY_Module_Registry::is_enabled( $id );
+				$others = array_values( array_diff( YBY_Module_Registry::enabled_modules(), array( $id ) ) );
+				$expected_others = array_values( array_diff( $before, array( $id ) ) );
+				if ( $actual === $enable && $others === $expected_others ) {
+					$notice = $enable ? 'Analytics 模块已开启；已保存运行模式保持不变。' : 'Analytics 模块已关闭；已保存运行模式保留。';
+				} else {
+					$notice = '模块开关保存未成功，请刷新核实实际状态。';
+					$notice_type = 'error';
+				}
+			} else {
+				$notice = '模块切换无效、依赖不可用或存在已保存的 Live 模式。原有设置保持不变。';
+				$notice_type = 'error';
+			}
+		} elseif ( isset( $_POST['yby_analytics_direct_submit'] ) ) {
 			check_admin_referer( 'yby_analytics_direct_save', 'yby_analytics_direct_nonce' );
 			$raw = isset( $_POST['yby_analytics_direct_mode'] ) && is_string( $_POST['yby_analytics_direct_mode'] )
 				? wp_unslash( $_POST['yby_analytics_direct_mode'] ) : null;

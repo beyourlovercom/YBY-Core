@@ -4,7 +4,6 @@ defined( 'ABSPATH' ) || exit;
 $labels = array( 'off' => '关闭', 'consent' => '仅显示同意界面（不采集）', 'live' => '启用已同意的匿名统计' );
 $stored = $policy['stored_mode'];
 $effective = $policy['effective_mode'];
-$module_url = add_query_arg( array( 'page' => YBY_Helpers::admin_page_slug(), 'tab' => 'modules' ), admin_url( 'admin.php' ) );
 ?>
 <div class="wrap yby-analytics-settings">
 <?php if ( ! class_exists( 'YBY_Andy_Admin_Shell_V22' ) || ! YBY_Andy_Admin_Shell_V22::suppress_legacy_tabs( 'yby-core' ) ) : ?>
@@ -15,7 +14,14 @@ $module_url = add_query_arg( array( 'page' => YBY_Helpers::admin_page_slug(), 't
 <?php endif; ?>
 <div class="yby-modules-hero"><div><span class="yby-modules-kicker">Andy Core · Analytics / GTM</span><h2>分析与隐私</h2><p>选择是否显示 CookieConsent 同意界面，以及是否允许已同意的匿名统计。现有 GTM4WP 与 WooCommerce 行为保持不变。</p></div><span class="yby-status-badge <?php echo $policy['module_enabled'] ? 'yby-status-ready' : 'yby-status-disabled'; ?>"><?php echo esc_html( $policy['module_enabled'] ? '模块已开启' : '模块已关闭' ); ?></span></div>
 <?php if ( $notice ) : ?><div class="notice notice-<?php echo esc_attr( $notice_type ); ?> is-dismissible"><p><?php echo esc_html( $notice ); ?></p></div><?php endif; ?>
-<?php if ( ! $policy['module_enabled'] ) : ?><div class="notice notice-info"><p>Analytics 模块尚未启用。保存此设置不会自动启用模块；请在 <a href="<?php echo esc_url( $module_url ); ?>">模块管理</a> 开启 Analytics / GTM，并保存模块设置。</p></div><?php endif; ?>
+<form method="post">
+<?php wp_nonce_field( 'yby_analytics_module_toggle', 'yby_analytics_module_nonce' ); ?>
+<input type="hidden" name="yby_analytics_module_submit" value="1">
+<input type="hidden" name="yby_analytics_module_enabled" value="<?php echo $policy['module_enabled'] ? '0' : '1'; ?>">
+<h2>模块开关</h2>
+<p><?php if ( ! $policy['module_enabled'] ) : ?>模块尚未启用。可直接在此开启 Analytics / GTM，无需返回模块管理。<?php else : ?>模块已开启；可在此关闭。<?php endif; ?> 已保存运行模式不会因此被清除。</p>
+<p><button type="submit" class="button <?php echo $policy['module_enabled'] ? 'button-secondary' : 'button-primary'; ?>"><?php echo $policy['module_enabled'] ? '关闭 Analytics 模块' : '开启 Analytics 模块'; ?></button></p>
+</form>
 <table class="widefat striped"><tbody>
 <tr><th scope="row">当前网站</th><td><?php echo esc_html( $policy['host'] ); ?></td></tr>
 <tr><th scope="row">已保存模式</th><td><?php echo esc_html( $labels[ $stored ] ); ?></td></tr>
@@ -37,7 +43,11 @@ $module_url = add_query_arg( array( 'page' => YBY_Helpers::admin_page_slug(), 't
 <?php endforeach; ?>
 </fieldset>
 <p id="andy-analytics-mode-help" class="description">默认关闭。仅同意界面模式不发送任何统计请求；访客明确允许后才可在已授权 Live 模式下发送通用页面分类、国家、设备、来源和短期随机会话。拒绝与撤回均停止后续采集。GPC/DNT 优先。不会记录个人信息、订单号、具体商品详情、完整 URL 或 IP。</p>
-<?php if ( $policy['local'] ) : ?><p><strong>LOCAL 验收：</strong>仅允许显示界面，不允许 Live。请使用现有网站私有预览入口，从未登录的访客会话检查允许、拒绝、偏好及撤回。</p><?php endif; ?>
+<?php if ( $policy['local'] ) : ?><p><strong>LOCAL 验收：</strong>仅允许显示界面，不允许 Live。先开启模块、选择仅同意界面并保存，再用访客会话检查允许、拒绝、偏好及撤回。登录管理员不视为访客。</p>
+<?php if ( class_exists( '\\Hostinger\\Admin\\Menu' ) && current_user_can( 'update_plugins' ) ) : ?>
+<p><a class="button button-secondary" href="<?php echo esc_url( admin_url( 'admin.php?page=hostinger-tools' ) ); ?>" target="_blank" rel="noopener noreferrer">打开 Hostinger 原生访客预览设置</a></p>
+<p class="description">在 Maintenance / 维护模式找到 Bypass link（跳过维护模式的链接），使用原生复制按钮。将链接粘贴到新的无痕窗口（不要登录 WordPress）。页面打开后不要共享此私有链接；无需关闭维护模式或重置链接。</p>
+<?php else : ?><p class="description">若网站处于维护模式，请使用维护插件管理员提供的原生私有预览链接，在无痕窗口打开；此页不会生成或泄露绕过链接。</p><?php endif; ?><?php endif; ?>
 <p><a href="<?php echo esc_url( admin_url( 'options-privacy.php' ) ); ?>">WordPress 隐私政策设置</a></p>
 <p class="submit"><button type="submit" class="button button-primary">保存分析与隐私设置</button></p>
 </form>
