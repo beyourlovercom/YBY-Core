@@ -255,6 +255,12 @@ class YBY_Admin {
 				$notice = '模块切换无效、依赖不可用或存在已保存的 Live 模式。原有设置保持不变。';
 				$notice_type = 'error';
 			}
+		} elseif ( isset( $_POST['yby_analytics_age_submit'] ) ) {
+			check_admin_referer( 'yby_analytics_age_save', 'yby_analytics_age_nonce' );
+			$raw = isset( $_POST['yby_analytics_age'] ) && is_array( $_POST['yby_analytics_age'] ) ? wp_unslash( $_POST['yby_analytics_age'] ) : null;
+			$ok = YBY_Analytics_Module::save_age_gate( $raw );
+			$notice = $ok ? '18+ 成人入口已保存；Cookie 同意模式保持不变。' : '18+ 设置无效或当前站点未获许可，原设置保持不变。';
+			$notice_type = $ok ? 'success' : 'error';
 		} elseif ( isset( $_POST['yby_analytics_copy_action'] ) ) {
 			check_admin_referer( 'yby_analytics_copy_save', 'yby_analytics_copy_nonce' );
 			$action = is_string( $_POST['yby_analytics_copy_action'] ) ? wp_unslash( $_POST['yby_analytics_copy_action'] ) : null;
@@ -277,6 +283,8 @@ class YBY_Admin {
 		$analytics_settings = YBY_Analytics_Module::get_settings();
 		$consent_copy = YBY_Analytics_Module::consent_copy();
 		$consent_copy_fields = YBY_Analytics_Module::consent_copy_fields();
+		$age_gate = YBY_Analytics_Module::age_gate_settings();
+		$age_gate_allowed = YBY_Analytics_Module::age_gate_allowed_host();
 		include YBY_CORE_PLUGIN_DIR . 'admin/views/analytics-settings.php';
 	}
 

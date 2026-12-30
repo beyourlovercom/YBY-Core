@@ -23,6 +23,20 @@ $effective = $policy['effective_mode'];
 <p><button type="submit" class="button <?php echo $policy['module_enabled'] ? 'button-secondary' : 'button-primary'; ?>"><?php echo $policy['module_enabled'] ? '关闭 Analytics 模块' : '开启 Analytics 模块'; ?></button></p>
 </form>
 <form method="post">
+<?php wp_nonce_field( 'yby_analytics_age_save', 'yby_analytics_age_nonce' ); ?>
+<input type="hidden" name="yby_analytics_age_submit" value="1">
+<h2>18+ 成人入口 · V3</h2>
+<p>独立开关；成人确认只代表自我声明，不是身份或年龄证件核验。普通进入只允许必要 Cookie，明确选择分析同意后才可选分析。<strong>未成年 Exit 不允许访问内容。</strong> 仅 BYL 指定站点可开启，默认关闭。</p>
+<p>已保存状态：<strong><?php echo $age_gate['enabled'] ? '已开启' : '已关闭'; ?></strong>；当前有效：<strong><?php echo $age_gate['enabled'] && $age_gate_allowed && $policy['module_enabled'] ? '已开启' : '已关闭'; ?></strong></p>
+<table class="form-table" role="presentation"><tbody>
+<tr><th scope="row"><label for="yby-age-enabled">成人入口开关</label></th><td><select id="yby-age-enabled" name="yby_analytics_age[enabled]"><option value="0" <?php selected( ! $age_gate['enabled'] ); ?>>关闭</option><option value="1" <?php selected( $age_gate['enabled'] ); ?> <?php disabled( ! $age_gate_allowed ); ?>>开启（18+）</option></select></td></tr>
+<tr><th scope="row"><label for="yby-age-title">年龄入口标题</label></th><td><input id="yby-age-title" name="yby_analytics_age[title]" class="regular-text" type="text" required maxlength="160" value="<?php echo esc_attr( $age_gate['title'] ); ?>"></td></tr>
+<tr><th scope="row"><label for="yby-age-body">年龄入口说明</label></th><td><textarea id="yby-age-body" name="yby_analytics_age[body]" class="large-text" rows="3" required maxlength="1500"><?php echo esc_textarea( $age_gate['body'] ); ?></textarea></td></tr>
+<tr><th scope="row"><label for="yby-age-enter">深色 Enter 按钮文字</label></th><td><input id="yby-age-enter" name="yby_analytics_age[enter]" class="regular-text" type="text" required maxlength="160" value="<?php echo esc_attr( $age_gate['enter'] ); ?>"></td></tr>
+</tbody></table>
+<p class="submit"><button type="submit" class="button button-primary">保存 18+ 成人入口</button></p>
+</form>
+<form method="post">
 <?php wp_nonce_field( 'yby_analytics_copy_save', 'yby_analytics_copy_nonce' ); ?>
 <h2>CookieConsent 前端文案</h2>
 <p>每项可独立编辑（纯文本）。法律链接地址、Cookie 类别与同意规则保持原样；正文中的链接由系统追加。此处保存不会改变模块开关或运行模式。</p>

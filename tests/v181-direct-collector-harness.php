@@ -4,7 +4,7 @@ define('YBY_CORE_PLUGIN_URL','https://fixture.invalid/core/');
 define('YBY_CORE_VERSION','test');
 $host='https://www.beyourlover.com';$mode='off';$kind='home';$source='existing_runtime';$state='unknown';$assets=[];$logged=false;$orderKey='';
 function wp_parse_url($s,$k){return parse_url($s,$k);} function home_url($s){return $GLOBALS['host'].$s;}
-function get_option($k,$d){return $GLOBALS['mode'];}
+function get_option($k,$d){return $k==='yby_analytics_direct_collector_mode'?$GLOBALS['mode']:($k==='yby_analytics_age_gate_v1'?($GLOBALS['age']??$d):$d);}
 function sanitize_key($s){return preg_replace('/[^a-z0-9_-]/','',strtolower($s));}
 function apply_filters($k,$v){if($k==='andy_analytics_consent_source')return $GLOBALS['source'];if($k==='andy_analytics_consent_state'){$v['analytics_storage']=$GLOBALS['state'];}return $v;}
 function wp_enqueue_style(...$v){$GLOBALS['assets'][]=['css',$v];}
@@ -20,7 +20,7 @@ function enqueue(){ $GLOBALS['assets']=[];YBY_Analytics_Module::enqueue_direct_c
 ok(!enqueue(),'default off');
 $mode='live';ok(!enqueue(),'live requires explicit arming');
 $mode='consent';$a=enqueue();ok(count($a)===5&&$a[4][1][2]['endpoint']===''&&$a[4][1][2]['pageKind']==='home','consent only deps');
-ok($a[3][1][2]===['andy-cookieconsent'],'native vendor dependency');ok(count($a[4][1][2]['copy'])===24&&$a[4][1][2]['copy']['banner_title']==="Hello lover, it's cookie time!"&&strpos($a[3][1][3],'0.3.2-')===0,'copy defaults and cache version');
+ok($a[3][1][2]===['andy-cookieconsent'],'native vendor dependency');ok(count($a[4][1][2]['copy'])===24&&$a[4][1][2]['copy']['banner_title']==="Hello lover, it's cookie time!"&&strpos($a[3][1][3],'0.4.0-')===0,'copy defaults and cache version');
 $source='external_cmp';ok(!enqueue(),'external unknown no duplicate consent');
 $source='existing_runtime';$state='denied';ok(!enqueue(),'existing denied');
 $state='granted';ok(!enqueue(),'cached existing granted not authorization');
@@ -32,4 +32,9 @@ $kind='cart';ok(enqueue()[4][1][2]['pageKind']==='cart','cart page category');
 define('ANDY_BYL_ANALYTICS_DIRECT_LIVE_ALLOWED',true);$mode='live';$kind='product';$a=enqueue();ok($a[4][1][2]['endpoint']==='https://collect-analytics.beyourlover.com/v1/byl/events','live exact independent endpoint');
 $host='https://local.beyourlover.com';$mode='consent';ok(!enqueue(),'local requires explicit UAT');define('ANDY_BYL_ANALYTICS_LOCAL_UAT_ALLOWED',true);$a=enqueue();ok($a[4][1][2]['localUat']==='1'&&$a[4][1][2]['endpoint']==='','local authorized consent only');$mode='live';ok(!enqueue(),'local live always denied');
 ok(YBY_Analytics_Consent_Adapter::runtime_config()['writes_google_consent']===false,'GTM consent unchanged');
+$mode='off';$age=['enabled'=>true,'title'=>'18+','body'=>'Guest only','enter'=>'Adult enter'];$kind='home';$a=enqueue();ok(count($a)===5&&$a[4][1][2]['mode']==='off'&&$a[4][1][2]['ageGate']==='1'&&$a[4][1][2]['endpoint']==='','age independent of analytics off');
+$host='https://pairdoll.com';ok(!enqueue(),'age not enabled on other site');
+$host='https://local.beyourlover.com';$logged=true;ok(!enqueue(),'logged-in admin excluded from age gate');$logged=false;
+$mode='consent';$source='external_cmp';$a=enqueue();ok($a[4][1][2]['mode']==='off'&&$a[4][1][2]['ageGate']==='1','age remains, existing CMP wins');
+$age=['enabled'=>false];ok(!enqueue(),'age off and external CMP no second UI');
 echo "TOTAL $n\n";
