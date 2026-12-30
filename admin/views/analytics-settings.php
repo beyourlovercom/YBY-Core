@@ -22,6 +22,23 @@ $effective = $policy['effective_mode'];
 <p><?php if ( ! $policy['module_enabled'] ) : ?>模块尚未启用。可直接在此开启 Analytics / GTM，无需返回模块管理。<?php else : ?>模块已开启；可在此关闭。<?php endif; ?> 已保存运行模式不会因此被清除。</p>
 <p><button type="submit" class="button <?php echo $policy['module_enabled'] ? 'button-secondary' : 'button-primary'; ?>"><?php echo $policy['module_enabled'] ? '关闭 Analytics 模块' : '开启 Analytics 模块'; ?></button></p>
 </form>
+<form method="post">
+<?php wp_nonce_field( 'yby_analytics_copy_save', 'yby_analytics_copy_nonce' ); ?>
+<h2>CookieConsent 前端文案</h2>
+<p>每项可独立编辑（纯文本）。法律链接地址、Cookie 类别与同意规则保持原样；正文中的链接由系统追加。此处保存不会改变模块开关或运行模式。</p>
+<table class="form-table" role="presentation"><tbody>
+<?php foreach ( $consent_copy_fields as $key => $field ) : $input_id = 'yby-cookie-copy-' . $key; ?>
+<tr><th scope="row"><label for="<?php echo esc_attr( $input_id ); ?>"><?php echo esc_html( $field['label'] ); ?></label></th><td>
+<?php if ( $field['long'] ) : ?>
+<textarea class="large-text" rows="3" maxlength="1500" required id="<?php echo esc_attr( $input_id ); ?>" name="yby_analytics_copy[<?php echo esc_attr( $key ); ?>]"><?php echo esc_textarea( $consent_copy[ $key ] ); ?></textarea>
+<?php else : ?>
+<input class="regular-text" type="text" maxlength="160" required id="<?php echo esc_attr( $input_id ); ?>" name="yby_analytics_copy[<?php echo esc_attr( $key ); ?>]" value="<?php echo esc_attr( $consent_copy[ $key ] ); ?>">
+<?php endif; ?>
+</td></tr>
+<?php endforeach; ?>
+</tbody></table>
+<p class="submit"><button type="submit" name="yby_analytics_copy_action" value="save" class="button button-primary">保存 CookieConsent 文案</button> <button type="submit" name="yby_analytics_copy_action" value="reset" class="button button-secondary" formnovalidate>恢复默认文案</button></p>
+</form>
 <table class="widefat striped"><tbody>
 <tr><th scope="row">当前网站</th><td><?php echo esc_html( $policy['host'] ); ?></td></tr>
 <tr><th scope="row">已保存模式</th><td><?php echo esc_html( $labels[ $stored ] ); ?></td></tr>
