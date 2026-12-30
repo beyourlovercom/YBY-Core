@@ -202,28 +202,73 @@ class YBY_Analytics_Module {
 		return null === get_option( 'yby_analytics_cookieconsent_copy_v1', null );
 	}
 
+	/** Optional age self-declaration. Independent from analytics consent; exact BYL hosts only. */
+	public static function age_gate_settings() {
+		$defaults = array( 'enabled' => false, 'title' => '18+ only · Age & privacy', 'body' => 'You must be 18 or older to enter. Enter to continue with necessary cookies only, or manage your preferences.', 'enter' => "I'm 18 or older · Enter" );
+		$raw = get_option( 'yby_analytics_age_gate_v1', array() );
+		if ( ! is_array( $raw ) ) { return $defaults; }
+		$out = $defaults;
+		$out['enabled'] = true === ( $raw['enabled'] ?? false );
+		foreach ( array( 'title', 'body', 'enter' ) as $key ) {
+			if ( isset( $raw[ $key ] ) && is_string( $raw[ $key ] ) ) {
+				$value = 'body' === $key ? sanitize_textarea_field( $raw[ $key ] ) : sanitize_text_field( $raw[ $key ] );
+				if ( '' !== trim( $value ) && strlen( $value ) <= ( 'body' === $key ? 6000 : 640 ) ) { $out[ $key ] = $value; }
+			}
+		}
+		return $out;
+	}
+	public static function age_gate_allowed_host() {
+		$host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+		return in_array( $host, array( 'www.beyourlover.com', 'beyourlover.com' ), true ) ||
+			( 'local.beyourlover.com' === $host && defined( 'ANDY_BYL_ANALYTICS_LOCAL_UAT_ALLOWED' ) && true === ANDY_BYL_ANALYTICS_LOCAL_UAT_ALLOWED );
+	}
+	public static function save_age_gate( $raw ) {
+		if ( ! current_user_can( 'manage_options' ) || ! is_array( $raw ) || count( $raw ) !== 4 || ! in_array( $raw['enabled'] ?? null, array( '0', '1' ), true ) ) { return false; }
+		$next = array( 'enabled' => '1' === $raw['enabled'] );
+		if ( $next['enabled'] && ! self::age_gate_allowed_host() ) { return false; }
+		foreach ( array( 'title', 'body', 'enter' ) as $key ) {
+			if ( ! isset( $raw[ $key ] ) || ! is_string( $raw[ $key ] ) ) { return false; }
+			$value = 'body' === $key ? sanitize_textarea_field( $raw[ $key ] ) : sanitize_text_field( $raw[ $key ] );
+			if ( '' === trim( $value ) || strlen( $value ) > ( 'body' === $key ? 6000 : 640 ) ) { return false; }
+			$next[ $key ] = $value;
+		}
+		if ( self::age_gate_settings() === $next ) { return true; }
+		update_option( 'yby_analytics_age_gate_v1', $next, false );
+		return self::age_gate_settings() === $next;
+	}
+	/** Guest-facing prompt, not a proof of identity or age verification. Legal pages remain reachable. */
+	public static function age_gate_page_eligible() {
+		if ( is_admin() || is_user_logged_in() || is_feed() || is_preview() ) { return false; }
+		if ( function_exists( 'is_page' ) && is_page( array( 'privacy-policies', 'terms-and-conditions', 'contact-us' ) ) ) { return false; }
+		return true;
+	}
+
 	public static function enqueue_direct_collector() {
 		$mode = self::direct_collector_mode();
-		if ( 'off' === $mode || ! class_exists( 'YBY_Analytics_Consent_Adapter' ) ) { return; }
+		$age = self::age_gate_settings();
+		$age_on = $age['enabled'] && self::age_gate_allowed_host() && self::age_gate_page_eligible();
+		if ( 'off' === $mode && ! $age_on ) { return; }
 		$kind = self::direct_page_kind();
-		if ( '' === $kind ) { return; }
-		$consent = YBY_Analytics_Consent_Adapter::direct_collector_context();
+		$consent = class_exists( 'YBY_Analytics_Consent_Adapter' ) ? YBY_Analytics_Consent_Adapter::direct_collector_context() : array( 'eligible' => false, 'source' => 'unavailable', 'state' => 'unknown' );
 		$source = $consent['source'];
 		$state = $consent['state'];
-		// External CMP integration needs verified live-client signals, not cached PHP consent.
-		if ( ! $consent['eligible'] ) { return; }
+		// Existing CMP always wins. Age prompt independently works without starting optional consent UI.
+		if ( '' === $kind || ! $consent['eligible'] ) { $mode = 'off'; }
+		if ( 'off' === $mode && ! $age_on ) { return; }
 		wp_enqueue_style( 'andy-cookieconsent', YBY_CORE_PLUGIN_URL . 'public/vendor/cookieconsent-3.3.1/cookieconsent.css', array(), '3.3.1' );
-		wp_enqueue_style( 'andy-analytics-preferences', YBY_CORE_PLUGIN_URL . 'public/css/andy-analytics-direct.css', array( 'andy-cookieconsent' ), '0.3.1' );
+		wp_enqueue_style( 'andy-analytics-preferences', YBY_CORE_PLUGIN_URL . 'public/css/andy-analytics-direct.css', array( 'andy-cookieconsent' ), '0.4.0' );
 		wp_enqueue_script( 'andy-cookieconsent', YBY_CORE_PLUGIN_URL . 'public/vendor/cookieconsent-3.3.1/cookieconsent.umd.js', array(), '3.3.1', true );
 		$copy = self::consent_copy();
-		$copy_version = substr( hash( 'sha256', wp_json_encode( $copy ) ), 0, 12 );
-		wp_enqueue_script( 'andy-analytics-direct', YBY_CORE_PLUGIN_URL . 'public/js/andy-analytics-direct.js', array( 'andy-cookieconsent' ), '0.3.2-' . $copy_version, true );
+		$copy_version = substr( hash( 'sha256', wp_json_encode( array( $copy, $age ) ) ), 0, 12 );
+		wp_enqueue_script( 'andy-analytics-direct', YBY_CORE_PLUGIN_URL . 'public/js/andy-analytics-direct.js', array( 'andy-cookieconsent' ), '0.4.0-' . $copy_version, true );
 		wp_localize_script( 'andy-analytics-direct', 'AndyBylAnalyticsPilot', array(
 			'mode' => $mode, 'pageKind' => $kind, 'existingConsentSource' => $source, 'existingConsentState' => $state,
 			// wp_localize_script serializes scalar top-level values as strings.
 			'localUat' => 'local.beyourlover.com' === strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) ) ? '1' : '0',
 			'endpoint' => 'live' === $mode ? 'https://collect-analytics.beyourlover.com/v1/byl/events' : '',
 			'copy' => $copy,
+			'ageGate' => $age_on ? '1' : '0',
+			'ageCopy' => $age,
 		) );
 	}
 

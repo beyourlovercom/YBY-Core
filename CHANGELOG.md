@@ -1,3 +1,9 @@
+## v2.3.17 - 2026-12-30 (signed manual-install candidate)
+
+- Existing CookieConsent / Analytics module: independent, default-OFF 18+ self-declaration with approved V3 combined entry, editable age copy, native preferences, necessary-only plain Enter and no collection without explicit optional consent plus adult declaration.
+- Preserve existing 24 editable copy fields, module/consent modes, GTM and WooCommerce behavior; no schema or updater trust changes.
+- LOCAL-only validation. Owner manual WWW installation separate; no automatic Stable publication or live collector.
+
 ## v2.3.16 - 2026-12-29 (signed release candidate)
 
 - Existing Analytics module V1.1 with native MIT CookieConsent v3.3.1 (self-hosted exact upstream), explicit optional analytics, reopen preferences and withdrawal.

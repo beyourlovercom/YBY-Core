@@ -2,6 +2,13 @@
 
 Andy Core is the shared WordPress foundation plugin for managed websites.
 
+## v2.3.17 signed manual-install candidate (2026-12-30)
+
+- Product version: `2.3.17` (CookieConsent V3 independent 18+ self-declaration).
+- Database version: `1.5.0`; Updater compatibility database version: `1.4.0`.
+- Existing Analytics registry and 24 editable consent-copy fields; age gate default OFF, separate age copy/options, plain Enter necessary only, optional analytics explicitly chosen, age denial neutral exit.
+- Native CookieConsent 3.3.1 preserved; no GTM or WooCommerce change, no public collector or automatic Stable publication. This browser self-declaration is not actual proof of age.
+
 ## v2.3.16 signed release candidate (2026-12-29)
 
 - Product version: `2.3.16` (Analytics Consent V1.1, PR #343).

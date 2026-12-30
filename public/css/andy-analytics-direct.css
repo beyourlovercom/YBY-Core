@@ -1,1 +1,17 @@
 .andy-analytics-preferences-link{position:fixed;bottom:12px;left:12px;z-index:1000;background:#fff;color:#333;border:1px solid #bbb;border-radius:5px;padding:6px 10px;font-size:12px;cursor:pointer}
+/* Owner-approved combined entry V3, native CookieConsent preference center remains separate. */
+.andy-age-scrim{position:fixed;inset:0;background:rgba(24,28,31,.11);z-index:2147483644}
+.andy-age-gate,.andy-age-denied{font-family:var(--cc-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif);box-sizing:border-box}
+.andy-age-gate{position:fixed;left:var(--cc-modal-margin,1rem);bottom:var(--cc-modal-margin,1rem);max-width:410px;width:calc(100% - 2rem);z-index:2147483645;background:var(--cc-bg,#fff);color:#2c2f31;box-shadow:0 15px 30px rgba(9,15,24,.15);border-radius:.5rem;overflow:hidden;font-size:14px;line-height:1.45}
+.andy-age-gate *,.andy-age-denied *{box-sizing:border-box}
+.andy-age-content{padding:20px 20px 8px}.andy-age-kicker{font-size:11px;font-weight:750;letter-spacing:.09em;text-transform:uppercase;color:#656a6e;margin-bottom:8px}.andy-age-content h2{font-family:inherit;font-size:21px;line-height:1.22;margin:0 0 9px;letter-spacing:-.025em;color:#2c2f31}.andy-age-content p{font-size:14px;line-height:1.5;color:#5e6266;margin:0 0 9px}.andy-age-content .andy-age-intro{color:#30363c;font-size:13px;font-weight:650;margin-top:13px}
+.andy-age-actions{display:grid;gap:7px;padding:9px 20px 13px}
+.andy-age-enter,.andy-age-exit{appearance:none;display:block;width:100%;border-radius:.4rem;font-family:inherit;font-size:13px;font-weight:650;line-height:1.35;text-align:center;padding:11px 12px;min-height:44px;cursor:pointer;text-transform:none;box-shadow:none}
+.andy-age-enter{background:#30363c;color:#fff;border:1px solid #30363c}.andy-age-enter:hover{background:#000;color:#fff}
+.andy-age-exit{background:#eaeff2;color:#30363c;border:1px solid #eaeff2}.andy-age-exit:hover{background:#d4dae0;color:#30363c}
+.andy-age-enter:focus-visible,.andy-age-exit:focus-visible,.andy-age-legal:focus-visible{outline:#5b82ac solid 3px;outline-offset:3px}
+.andy-age-footer{display:flex;flex-wrap:wrap;align-items:center;gap:7px;justify-content:center;background:#f0f4f7;border-top:1px solid #e5e8eb;padding:10px 16px;color:#5e6266;font-size:12px}
+.andy-age-legal{border:none;background:none;text-decoration:underline;padding:0;font:inherit;cursor:pointer;color:#30363c;text-transform:none;box-shadow:none}
+.andy-age-denied{position:fixed;inset:0;z-index:2147483646;background:#f5f4f1;display:grid;place-items:center;text-align:center;padding:20px}.andy-age-denied-card{background:#fff;border:1px solid #e3e0db;border-radius:12px;padding:34px;max-width:410px;color:#2c2f31}.andy-age-denied-card h2{margin:0 0 12px;font-size:28px}.andy-age-denied-card p{color:#6b6d70}
+.andy-age-gate[hidden],.andy-age-scrim[hidden],.andy-age-denied[hidden]{display:none!important}
+@media(max-width:600px){.andy-age-gate{left:10px;bottom:calc(10px + env(safe-area-inset-bottom));width:calc(100% - 20px);max-width:none;max-height:calc(100dvh - 20px);overflow:auto}.andy-age-content{padding:17px 16px 6px}.andy-age-content h2{font-size:20px}.andy-age-content p{font-size:13px}.andy-age-actions{padding:6px 16px 12px}.andy-age-enter,.andy-age-exit{min-height:44px;font-size:12.5px}.andy-age-footer{padding:8px}}
