@@ -6,6 +6,7 @@ wp_set_current_user($admin->ID);
 if(!current_user_can('manage_options')||!current_user_can('andy_core_settings_manage'))throw new RuntimeException('Expected real synthetic admin capabilities');
 $old_mode=get_option('yby_analytics_direct_collector_mode',null);
 $old_modules=get_option('yby_core_enabled_modules_v1',null);
+$old_copy=get_option('yby_analytics_cookieconsent_copy_v1',null);
 $home_filter=static function($url){return 'https://local.beyourlover.com/';};
 add_filter('home_url',$home_filter,999);
 if(!defined('ANDY_BYL_ANALYTICS_LOCAL_UAT_ALLOWED'))define('ANDY_BYL_ANALYTICS_LOCAL_UAT_ALLOWED',true);
@@ -15,7 +16,7 @@ function render_andy_admin($post=[]){
  ob_start();try{(new YBY_Admin('yby-core',YBY_CORE_VERSION))->render_settings_page();return ob_get_contents();}finally{ob_end_clean();}
 }
 try{
- delete_option('yby_analytics_direct_collector_mode');
+ delete_option('yby_analytics_direct_collector_mode');delete_option('yby_analytics_cookieconsent_copy_v1');
  $ids=array_values(array_filter(YBY_Module_Registry::enabled_modules(),static function($id){return $id!=='analytics';}));YBY_Module_Registry::save($ids);
  $url=YBY_Module_Registry::settings_url('analytics');check_andy_admin(is_string($url)&&strpos($url,'tab=analytics')!==false,'module settings link routes to analytics');
  $nav=YBY_Andy_OS_Navigation::tertiary_items('yby-core');check_andy_admin(strpos(wp_json_encode($nav,JSON_UNESCAPED_UNICODE),'tab=analytics')!==false,'native system nav visible while disabled');
@@ -36,12 +37,22 @@ try{
  check_andy_admin(get_option('yby_analytics_direct_collector_mode')==='consent'&&strpos($h,'原有设置保持不变')!==false,'actual forged local live rejected');
  $h=render_andy_admin(['yby_analytics_direct_submit'=>'1','yby_analytics_direct_nonce'=>$nonce,'yby_analytics_direct_mode'=>['off']]);
  check_andy_admin(get_option('yby_analytics_direct_collector_mode')==='consent','actual malformed POST rejected');
+ $copy=YBY_Analytics_Module::consent_copy();check_andy_admin(count($copy)===24&&strpos($h,'CookieConsent 前端文案')!==false&&strpos($h,'yby-cookie-copy-banner_title')!==false,'all copy settings visible');
+ check_andy_admin(strpos(YBY_Module_Registry::module('analytics')['label'],'CookieConsent')!==false,'single existing registry row renamed');
+ $copy_nonce=wp_create_nonce('yby_analytics_copy_save');$copy['banner_title']='Hello synthetic & friend';$copy['analytics_description']='<b>Edited words</b>'; 
+ $h=render_andy_admin(['yby_analytics_copy_action'=>'save','yby_analytics_copy_nonce'=>$copy_nonce,'yby_analytics_copy'=>$copy]);
+ $saved=YBY_Analytics_Module::consent_copy();check_andy_admin($saved['banner_title']==='Hello synthetic & friend'&&$saved['analytics_description']==='Edited words'&&strpos($h,'Hello synthetic &amp; friend')!==false&&get_option('yby_analytics_direct_collector_mode')==='consent'&&!YBY_Module_Registry::is_enabled('analytics'),'actual copy save sanitized, escaped, no mode or module changes');
+ $copy['banner_title']=['bad'];$h=render_andy_admin(['yby_analytics_copy_action'=>'save','yby_analytics_copy_nonce'=>$copy_nonce,'yby_analytics_copy'=>$copy]);
+ check_andy_admin(YBY_Analytics_Module::consent_copy()===$saved,'malformed copy rejected without changes');
+ $h=render_andy_admin(['yby_analytics_copy_action'=>'reset','yby_analytics_copy_nonce'=>$copy_nonce]);
+ check_andy_admin(YBY_Analytics_Module::consent_copy()['banner_title']==="Hello lover, it's cookie time!"&&get_option('yby_analytics_direct_collector_mode')==='consent','actual reset defaults and preserves mode');
  $subscriber=wp_insert_user(['user_login'=>'andy_synthetic_consent_subscriber','user_pass'=>'synthetic-only-password-123','user_email'=>'consent-test@example.invalid','role'=>'subscriber']);if(is_wp_error($subscriber))throw new RuntimeException('synthetic subscriber creation failed');
- wp_set_current_user($subscriber);check_andy_admin(!YBY_Analytics_Module::save_direct_collector_mode('off')&&get_option('yby_analytics_direct_collector_mode')==='consent','actual subscriber cannot save');
+ wp_set_current_user($subscriber);check_andy_admin(!YBY_Analytics_Module::save_direct_collector_mode('off')&&!YBY_Analytics_Module::save_consent_copy($saved)&&!YBY_Analytics_Module::reset_consent_copy()&&get_option('yby_analytics_direct_collector_mode')==='consent','actual subscriber cannot save');
  wp_set_current_user($admin->ID);
 }finally{
  wp_set_current_user($admin->ID);
  if($old_mode===null)delete_option('yby_analytics_direct_collector_mode');else update_option('yby_analytics_direct_collector_mode',$old_mode,false);
+ if($old_copy===null)delete_option('yby_analytics_cookieconsent_copy_v1');else update_option('yby_analytics_cookieconsent_copy_v1',$old_copy,false);
  if($old_modules===null)delete_option('yby_core_enabled_modules_v1');else update_option('yby_core_enabled_modules_v1',$old_modules,false);
  remove_filter('home_url',$home_filter,999);$_GET=[];$_POST=[];$_REQUEST=[];
 }
