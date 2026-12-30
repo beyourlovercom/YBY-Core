@@ -14,8 +14,8 @@ class YBY_Analytics_Module {
 		return YBY_Module_Registry::register(
 			self::MODULE_ID,
 			array(
-				'name' => 'Analytics / GTM',
-				'description' => '统一 Analytics / GTM 控制层与独立 BYL 可选分析同意设置。默认关闭，不改变 GTM4WP。',
+				'name' => 'CookieConsent / Analytics',
+				'description' => 'CookieConsent 同意界面、文案编辑及 Analytics / GTM 控制层。与原 analytics 模块共用唯一开关，默认关闭，不改变 GTM4WP。',
 				'version' => self::VERSION,
 				'schema_version' => '1',
 				'default_enabled' => false,
@@ -142,6 +142,66 @@ class YBY_Analytics_Module {
 		if ( is_home() || is_singular( 'post' ) || is_category() || is_tag() ) { return 'blog'; }
 		return '';
 	}
+	/** Plain text content only. URLs, categories and consent behavior are not editable here. */
+	public static function consent_copy_fields() {
+		return array(
+			'banner_title' => array( 'label' => '横幅 · 标题', 'default' => 'Hello lover, it\'s cookie time!', 'long' => false ),
+			'banner_description' => array( 'label' => '横幅 · 正文', 'default' => 'We use cookies to make this website work, to understand how it is used and to show you relevant ads.', 'long' => true ),
+			'banner_accept' => array( 'label' => '横幅 · 接受按钮', 'default' => 'Accept all', 'long' => false ),
+			'banner_reject' => array( 'label' => '横幅 · 拒绝按钮', 'default' => 'Reject all', 'long' => false ),
+			'banner_manage' => array( 'label' => '横幅 · 偏好按钮', 'default' => 'Manage preferences', 'long' => false ),
+			'footer_privacy' => array( 'label' => '横幅 · 隐私政策链接文字', 'default' => 'Privacy Policy', 'long' => false ),
+			'footer_terms' => array( 'label' => '横幅 · 条款链接文字', 'default' => 'Terms and conditions', 'long' => false ),
+			'floating_manage' => array( 'label' => '浮动 · 偏好按钮', 'default' => 'Manage preferences', 'long' => false ),
+			'preferences_title' => array( 'label' => '偏好中心 · 标题', 'default' => 'Consent Preferences Center', 'long' => false ),
+			'preferences_accept' => array( 'label' => '偏好中心 · 接受按钮', 'default' => 'Accept all', 'long' => false ),
+			'preferences_reject' => array( 'label' => '偏好中心 · 拒绝按钮', 'default' => 'Reject all', 'long' => false ),
+			'preferences_save' => array( 'label' => '偏好中心 · 保存按钮', 'default' => 'Save preferences', 'long' => false ),
+			'preferences_close' => array( 'label' => '偏好中心 · 关闭按钮辅助文字', 'default' => 'Close', 'long' => false ),
+			'usage_title' => array( 'label' => 'Cookie Usage · 标题', 'default' => 'Cookie Usage', 'long' => false ),
+			'usage_description' => array( 'label' => 'Cookie Usage · 正文（链接前）', 'default' => 'We use cookies to make this website work and to improve your experience. You can choose which categories to allow below and change your choice at any time. For more details, read our', 'long' => true ),
+			'usage_privacy' => array( 'label' => 'Cookie Usage · 隐私政策链接文字', 'default' => 'Privacy Policy', 'long' => false ),
+			'necessary_title' => array( 'label' => '必要 Cookie · 标题', 'default' => 'Strictly Necessary Cookies', 'long' => false ),
+			'necessary_status' => array( 'label' => '必要 Cookie · 状态文字', 'default' => 'Always Enabled', 'long' => false ),
+			'necessary_description' => array( 'label' => '必要 Cookie · 说明', 'default' => 'Stores only your consent preference. It is not used as an analytics identity.', 'long' => true ),
+			'analytics_title' => array( 'label' => '分析 Cookie · 标题', 'default' => 'Analytics Cookies', 'long' => false ),
+			'analytics_description' => array( 'label' => '分析 Cookie · 说明', 'default' => 'General page categories, broad source, country and device. Temporary random 30-minute session only. No purchase IDs or specific product details. This analytics option does not enable advertising tracking.', 'long' => true ),
+			'more_title' => array( 'label' => '更多信息 · 标题', 'default' => 'More information', 'long' => false ),
+			'more_description' => array( 'label' => '更多信息 · 正文（链接前）', 'default' => 'If you have any questions about our cookie policy or your choices, please', 'long' => true ),
+			'more_contact' => array( 'label' => '更多信息 · 联系链接文字', 'default' => 'contact us', 'long' => false ),
+		);
+	}
+	public static function consent_copy() {
+		$raw = get_option( 'yby_analytics_cookieconsent_copy_v1', array() );
+		$copy = array();
+		foreach ( self::consent_copy_fields() as $key => $field ) {
+			$value = is_array( $raw ) && isset( $raw[ $key ] ) && is_string( $raw[ $key ] ) ? $raw[ $key ] : $field['default'];
+			$clean = $field['long'] ? sanitize_textarea_field( $value ) : sanitize_text_field( $value );
+			$copy[ $key ] = '' !== trim( $clean ) && strlen( $clean ) <= ( $field['long'] ? 6000 : 640 ) ? $clean : $field['default'];
+		}
+		return $copy;
+	}
+	public static function save_consent_copy( $raw ) {
+		if ( ! current_user_can( 'manage_options' ) || ! is_array( $raw ) ) { return false; }
+		$fields = self::consent_copy_fields();
+		if ( count( $raw ) !== count( $fields ) ) { return false; }
+		$next = array();
+		foreach ( $fields as $key => $field ) {
+			if ( ! isset( $raw[ $key ] ) || ! is_string( $raw[ $key ] ) ) { return false; }
+			$value = $field['long'] ? sanitize_textarea_field( $raw[ $key ] ) : sanitize_text_field( $raw[ $key ] );
+			if ( '' === trim( $value ) || strlen( $value ) > ( $field['long'] ? 6000 : 640 ) ) { return false; }
+			$next[ $key ] = $value;
+		}
+		if ( self::consent_copy() === $next ) { return true; }
+		update_option( 'yby_analytics_cookieconsent_copy_v1', $next, false );
+		return self::consent_copy() === $next;
+	}
+	public static function reset_consent_copy() {
+		if ( ! current_user_can( 'manage_options' ) ) { return false; }
+		delete_option( 'yby_analytics_cookieconsent_copy_v1' );
+		return null === get_option( 'yby_analytics_cookieconsent_copy_v1', null );
+	}
+
 	public static function enqueue_direct_collector() {
 		$mode = self::direct_collector_mode();
 		if ( 'off' === $mode || ! class_exists( 'YBY_Analytics_Consent_Adapter' ) ) { return; }
@@ -155,12 +215,15 @@ class YBY_Analytics_Module {
 		wp_enqueue_style( 'andy-cookieconsent', YBY_CORE_PLUGIN_URL . 'public/vendor/cookieconsent-3.3.1/cookieconsent.css', array(), '3.3.1' );
 		wp_enqueue_style( 'andy-analytics-preferences', YBY_CORE_PLUGIN_URL . 'public/css/andy-analytics-direct.css', array( 'andy-cookieconsent' ), '0.3.1' );
 		wp_enqueue_script( 'andy-cookieconsent', YBY_CORE_PLUGIN_URL . 'public/vendor/cookieconsent-3.3.1/cookieconsent.umd.js', array(), '3.3.1', true );
-		wp_enqueue_script( 'andy-analytics-direct', YBY_CORE_PLUGIN_URL . 'public/js/andy-analytics-direct.js', array( 'andy-cookieconsent' ), '0.3.1', true );
+		$copy = self::consent_copy();
+		$copy_version = substr( hash( 'sha256', wp_json_encode( $copy ) ), 0, 12 );
+		wp_enqueue_script( 'andy-analytics-direct', YBY_CORE_PLUGIN_URL . 'public/js/andy-analytics-direct.js', array( 'andy-cookieconsent' ), '0.3.2-' . $copy_version, true );
 		wp_localize_script( 'andy-analytics-direct', 'AndyBylAnalyticsPilot', array(
 			'mode' => $mode, 'pageKind' => $kind, 'existingConsentSource' => $source, 'existingConsentState' => $state,
 			// wp_localize_script serializes scalar top-level values as strings.
 			'localUat' => 'local.beyourlover.com' === strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) ) ? '1' : '0',
 			'endpoint' => 'live' === $mode ? 'https://collect-analytics.beyourlover.com/v1/byl/events' : '',
+			'copy' => $copy,
 		) );
 	}
 
