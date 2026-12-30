@@ -26,7 +26,7 @@ function send(){if(blocked()||!cc.acceptedCategory('analytics')){clearSession();
  fetch(host,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',mode:'cors',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',keepalive:true,body:JSON.stringify(e)}).catch(function(){});
 }
 if(blocked()){clearSession();return}
-function preferencesLink(){if(document.getElementById('andy-analytics-preferences-link'))return;var a=document.createElement('button');a.type='button';a.id='andy-analytics-preferences-link';a.className='andy-analytics-preferences-link';a.textContent='Analytics preferences';a.addEventListener('click',function(){cc.showPreferences()});document.body.appendChild(a)}
+function preferencesLink(){if(document.getElementById('andy-analytics-preferences-link'))return;var a=document.createElement('button');a.type='button';a.id='andy-analytics-preferences-link';a.className='andy-analytics-preferences-link';a.textContent='Manage preferences';a.addEventListener('click',function(){cc.showPreferences()});document.body.appendChild(a)}
 function sync(){if(blocked()||!cc.acceptedCategory('analytics'))clearSession();else send()}
 window.addEventListener('focus',sync);
 cc.run({
@@ -36,11 +36,12 @@ cc.run({
  categories:{necessary:{enabled:true,readOnly:true},analytics:{enabled:false}},
  onConsent:sync,onChange:sync,
  language:{default:'en',translations:{en:{
- consentModal:{title:'Optional analytics',description:'Allow optional website analytics? We use broad page categories, general traffic source, country and device, plus a temporary random 30-minute session. No account, order, payment or individual product identifiers. Choose whether to allow analytics; your choice will not affect shopping.',acceptAllBtn:'Allow analytics',acceptNecessaryBtn:'Decline analytics',showPreferencesBtn:'Preferences',footer:'<a href="/privacy-policies/">Privacy policy</a>'},
- preferencesModal:{title:'Analytics preferences',acceptAllBtn:'Allow analytics',acceptNecessaryBtn:'Decline analytics',savePreferencesBtn:'Save preferences',closeIconLabel:'Close',sections:[
- {title:'Your choice',description:'You can decline or withdraw optional analytics at any time.'},
- {title:'Necessary preferences',description:'Stores only your consent preference. It is not used as an analytics identity.',linkedCategory:'necessary'},
- {title:'Optional analytics',description:'General page categories, broad source, country and device. Temporary random 30-minute session only. No purchase IDs or specific product details.',linkedCategory:'analytics'}
+ consentModal:{title:"Hello lover, it's cookie time!",description:'We use cookies to make this website work, to understand how it is used and to show you relevant ads.',acceptAllBtn:'Accept all',acceptNecessaryBtn:'Reject all',showPreferencesBtn:'Manage preferences',footer:'<a href="/privacy-policies/">Privacy Policy</a> · <a href="/terms-and-conditions/">Terms and conditions</a>'},
+ preferencesModal:{title:'Consent Preferences Center',acceptAllBtn:'Accept all',acceptNecessaryBtn:'Reject all',savePreferencesBtn:'Save preferences',closeIconLabel:'Close',sections:[
+ {title:'Cookie Usage',description:'We use cookies to make this website work and to improve your experience. You can choose which categories to allow below and change your choice at any time. For more details, read our <a href="/privacy-policies/">Privacy Policy</a>.'},
+ {title:'Strictly Necessary Cookies · Always Enabled',description:'Stores only your consent preference. It is not used as an analytics identity.',linkedCategory:'necessary'},
+ {title:'Analytics Cookies',description:'General page categories, broad source, country and device. Temporary random 30-minute session only. No purchase IDs or specific product details. This analytics option does not enable advertising tracking.',linkedCategory:'analytics'},
+ {title:'More information',description:'If you have any questions about our cookie policy or your choices, please <a href="/contact-us/">contact us</a>.'}
  ]}}}}
 }).then(function(){preferencesLink();sync()}).catch(function(){clearSession()});
 }());
