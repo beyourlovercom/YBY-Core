@@ -11,7 +11,8 @@ $assert( false !== strpos( $runtime, 'maybe_render_canonical' ), 'canonical rend
 $assert( false !== strpos( $core, "'maybe_render_canonical', 2" ), 'canonical hook missing behind Docs OS gate' );
 $assert( false !== strpos( $runtime, 'validate_native_doc_route' ) && false !== strpos( $runtime, 'native_model_owner' ), 'exact native compatibility and wrong-category rejection' );
 $assert( false === strpos( $runtime, 'template_include' ), 'canonical bridge must not replace theme templates' );
-$assert( false !== strpos( $runtime, 'json_decode( $entry, true )' ), 'BetterDocs related JSON mapper missing' );
+$native_data = file_get_contents( $root . '/inc/class-yby-docs-native-data.php' );
+$assert( false !== strpos( $native_data, 'json_decode( $entry, true )' ) && false !== strpos( $runtime, 'YBY_Docs_Native_Data::related_ids' ), 'BetterDocs related JSON mapper missing' );
 $assert( false !== strpos( $runtime, 'if ( ! $canonical ) { header( \'X-Robots-Tag: noindex' ), 'preview-only robots guard missing' );
 $assert( false !== strpos( $runtime, 'if ( ! $this->canonical_render )' ), 'canonical/preview link separation missing' );
 

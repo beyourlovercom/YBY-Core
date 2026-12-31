@@ -88,7 +88,7 @@ $cards = array(
 				</section>
 
 				<section class="yby-panel yby-trend-panel">
-					<header><h2>最近 7 天访问趋势</h2><a href="<?php echo esc_url( admin_url( 'admin.php?page=betterdocs-analytics' ) ); ?>">查看详细分析 →</a></header>
+					<header><h2>最近 7 天访问趋势</h2><a href="<?php echo esc_url( admin_url( 'admin.php?page=yby-docs-settings&tab=history' ) ); ?>">查看详细分析 →</a></header>
 					<?php $this->render_trend_chart( $data['trend'] ); ?>
 				</section>
 			</div>

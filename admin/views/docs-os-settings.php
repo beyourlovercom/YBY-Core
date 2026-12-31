@@ -13,6 +13,7 @@ $tabs = array(
 	'seo' => array( 'chart-area', 'SEO & 结构化数据' ),
 	'display' => array( 'visibility', '显示设置' ),
 	'advanced' => array( 'admin-tools', '高级' ),
+	'history' => array( 'chart-area', '历史分析 / 数据迁移' ),
 );
 ?>
 <div class="wrap yby-docs-dashboard yby-settings-page">
@@ -136,6 +137,48 @@ $tabs = array(
 				</div>
 			</section>
 
+		<?php elseif ( 'history' === $data['tab'] ) : ?>
+			<?php $inventory = $data['native_inventory']; $history = $data['native_history']; $migration = $inventory['state'] ?? array(); ?>
+			<section class="yby-panel yby-settings-single">
+				<header><h2>Docs 专属数据迁移</h2></header>
+				<div class="yby-settings-fields">
+					<p>以下为实时只读预检。仅迁移现有文章关联、分类排序及历史统计到 Andy Docs 原生数据，保留所有文章、URL、媒体、SEO 和旧数据。不删除旧插件、旧表或记录，不开启任何新的采集。</p>
+					<?php if ( empty( $inventory['supported'] ) ) : ?><p>当前采用自定义 Docs 数据契约，需单独审计，不自动迁移。</p><?php else : ?>
+					<?php $related = $inventory['related']; $order = $inventory['order']; $analytics = $inventory['analytics']; ?>
+					<table class="widefat striped"><thead><tr><th>数据</th><th>源 / 原生</th><th>待补齐 / 冲突</th><th>读取状态</th></tr></thead><tbody>
+						<tr><td>关联文档</td><td><?php echo esc_html( $related['legacy_nonempty'] . ' / ' . $related['native_existing'] ); ?></td><td><?php echo esc_html( $related['copyable'] . ' / ' . $related['conflicts'] ); ?></td><td><?php echo ! empty( $migration['related_verified'] ) ? '原生已验证' : '兼容读取'; ?></td></tr>
+						<tr><td>分类排序</td><td><?php echo esc_html( $order['legacy_numeric'] . ' / ' . $order['native_existing'] ); ?></td><td><?php echo esc_html( $order['copyable'] . ' / ' . $order['conflicts'] ); ?></td><td><?php echo ! empty( $migration['order_verified'] ) ? '原生已验证' : '兼容读取'; ?></td></tr>
+						<tr><td>历史统计</td><td><?php echo esc_html( ( $analytics['legacy']['row_count'] ?? '—' ) . ' / ' . ( $analytics['native']['row_count'] ?? '—' ) ); ?></td><td><?php echo esc_html( null === $analytics['mismatch'] ? '待校验' : (string) $analytics['mismatch'] ); ?></td><td><?php echo ! empty( $migration['analytics_verified'] ) ? '原生已验证' : '兼容读取'; ?></td></tr>
+					</tbody></table>
+					<p>原历史访问总计：<?php echo esc_html( $analytics['legacy']['visits'] ?? '—' ); ?>；原生历史访问总计：<?php echo esc_html( $analytics['native']['visits'] ?? '—' ); ?>。非文档历史行：<?php echo esc_html( $analytics['non_docs_rows'] ?? '—' ); ?>（不自动删除）。</p>
+					<?php if ( ! empty( $data['production_manage_allowed'] ) ) : ?>
+						<label><input type="checkbox" name="docs_native_data_confirm" value="1"> 我确认执行 Docs 专属原生迁移或回退读取；不删除历史源数据。</label>
+						<p><button type="submit" name="docs_native_data_action" value="migrate" class="button button-primary">执行原生数据迁移</button> <button type="submit" name="docs_native_data_action" value="fallback" class="button">恢复兼容读取</button></p>
+					<?php endif; ?>
+					<?php endif; ?>
+				</div>
+			</section>
+			<section class="yby-panel yby-settings-single">
+				<header><h2>旧数据清理清单（仅预检）</h2></header>
+				<div class="yby-settings-fields">
+					<p>只列明确旧表及缓存候选，不提供删除按钮。共享文档、关系、Rank Math、R2、WordPress核心表不在清单；旧历史须另行导出与确认。</p>
+					<?php if ( ! empty( $data['production_manage_allowed'] ) ) : ?>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=yby-docs-settings&tab=history&docs_cleanup_inventory=1' ) ); ?>" class="button">执行只读清理预检</a>
+					<?php endif; ?>
+					<?php if ( ! empty( $data['cleanup_inventory'] ) ) : ?>
+						<table class="widefat striped"><thead><tr><th>旧表（不含站点前缀）</th><th>存在 / 行数</th><th>字节</th><th>分类</th></tr></thead><tbody><?php foreach ( $data['cleanup_inventory']['tables'] as $item ) : ?><tr><td><?php echo esc_html( $item['name'] ); ?></td><td><?php echo esc_html( $item['exists'] ? ( $item['rows'] ?? '未核实' ) : '不存在' ); ?></td><td><?php echo esc_html( $item['bytes'] ?? '—' ); ?></td><td><?php echo esc_html( $item['classification'] ); ?></td></tr><?php endforeach; ?></tbody></table>
+						<p>明确旧缓存候选：<?php echo esc_html( count( $data['cleanup_inventory']['cache_options'] ) ); ?> 个。外部 Redis 缓存未在本表预检；不做清除。</p>
+					<?php endif; ?>
+				</div>
+			</section>
+			<section class="yby-panel yby-settings-single">
+				<header><h2>最近 90 天历史统计</h2></header>
+				<div class="yby-settings-fields">
+					<p>数据来源：<?php echo esc_html( ( array( 'native_history' => 'Andy Docs 原生历史表', 'legacy_history' => '旧历史表（只读兼容）', 'unavailable' => '暂无历史来源' ) )[ $history['source'] ?? 'unavailable' ] ); ?>。这是已有历史，不代表当前网站采集。</p>
+					<?php if ( ! empty( $history['rows'] ) ) : ?><table class="widefat striped"><thead><tr><th>日期</th><th>展示</th><th>访问</th><th>有帮助</th><th>无帮助</th><th>一般</th></tr></thead><tbody><?php foreach ( array_reverse( $history['rows'] ) as $row ) : ?><tr><?php foreach ( array( 'date', 'impressions', 'visits', 'happy', 'sad', 'normal' ) as $key ) : ?><td><?php echo esc_html( (string) $row[$key] ); ?></td><?php endforeach; ?></tr><?php endforeach; ?></tbody></table><?php endif; ?>
+				</div>
+			</section>
+
 		<?php elseif ( 'advanced' === $data['tab'] ) : ?>
 			<section class="yby-panel yby-settings-single">
 				<header><h2>高级</h2></header>
@@ -177,7 +220,7 @@ $tabs = array(
 		<?php endif; ?>
 		<div class="yby-settings-actions">
 			<a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=' . YBY_Docs_OS_Admin::PAGE_SLUG ) ); ?>">返回概览</a>
-			<button type="submit" class="button button-primary">保存设置</button>
+			<?php if ( 'history' !== $data['tab'] ) : ?><button type="submit" class="button button-primary">保存设置</button><?php endif; ?>
 		</div>
 	</form>
 	<footer class="yby-docs-footer">
