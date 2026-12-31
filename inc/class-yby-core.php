@@ -235,6 +235,9 @@ class YBY_Core {
 			$this->loader->add_action( 'admin_menu', $login_os_admin, 'add_admin_menu' );
 		}
 		$this->loader->add_action( 'admin_menu', $admin, 'add_admin_menu' );
+		// Revoke only the native Docs grant when legacy ownership or module state changes.
+		$this->loader->add_action( 'activated_plugin', 'YBY_Docs_Runtime', 'on_legacy_plugin_activated', 10, 1 );
+		$this->loader->add_action( 'update_option_' . YBY_Module_Registry::OPTION_KEY, 'YBY_Docs_Runtime', 'on_module_change', 10, 2 );
 		if ( $docs_enabled ) {
 			$docs_admin = new YBY_Docs_OS_Admin();
 			$this->loader->add_action( 'admin_menu', $docs_admin, 'add_admin_menu', 25 );

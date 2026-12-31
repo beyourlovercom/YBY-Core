@@ -186,16 +186,96 @@ class YBY_Docs_Runtime {
 		return in_array( sanitize_key( get_query_var( self::PREVIEW_VAR ) ), self::SURFACES, true );
 	}
 
-	public function canonical_enabled() {
-		if ( ! (bool) get_option( self::CANONICAL_OPTION, false ) ) { return false; }
+	const PRODUCTION_GRANT_OPTION = 'yby_docs_os_production_takeover_v1';
 
+	protected static function is_nonproduction_site() {
 		$environment = function_exists( 'wp_get_environment_type' ) ? wp_get_environment_type() : 'production';
 		if ( in_array( $environment, array( 'local', 'development', 'staging' ), true ) ) { return true; }
-
 		$host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
-		if ( 0 === strpos( $host, 'dev.' ) ) { return true; }
+		return 0 === strpos( $host, 'dev.' );
+	}
 
-		return defined( 'YBY_DOCS_OS_CANONICAL_PRODUCTION_ENABLED' ) && YBY_DOCS_OS_CANONICAL_PRODUCTION_ENABLED;
+	public static function betterdocs_active() {
+		if ( function_exists( 'betterdocs' ) ) { return true; }
+		$known = array( 'betterdocs/betterdocs.php', 'betterdocs-pro/betterdocs-pro.php' );
+		$active = (array) get_option( 'active_plugins', array() );
+		$network = is_multisite() ? array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) : array();
+		foreach ( array_merge( $active, $network ) as $plugin ) {
+			if ( in_array( $plugin, $known, true ) ) { return true; }
+		}
+		return false;
+	}
+
+	protected static function production_site_identity() {
+		return array( 'site' => untrailingslashit( home_url( '/' ) ), 'blog_id' => (int) get_current_blog_id() );
+	}
+
+	public static function can_manage_production_takeover() {
+		return current_user_can( 'manage_options' ) && current_user_can( 'activate_plugins' ) && current_user_can( 'andy_core_settings_manage' );
+	}
+
+	public static function production_gate_status() {
+		if ( self::is_nonproduction_site() ) { return array( 'production' => false, 'allowed' => true, 'reason' => 'nonproduction' ); }
+		if ( self::betterdocs_active() ) { return array( 'production' => true, 'allowed' => false, 'reason' => 'betterdocs_active' ); }
+		if ( defined( 'YBY_DOCS_OS_CANONICAL_PRODUCTION_ENABLED' ) ) {
+			$allowed = true === YBY_DOCS_OS_CANONICAL_PRODUCTION_ENABLED;
+			return array( 'production' => true, 'allowed' => $allowed, 'reason' => $allowed ? 'server_authorized' : 'server_denied' );
+		}
+		$grant = get_option( self::PRODUCTION_GRANT_OPTION, array() );
+		$id = self::production_site_identity();
+		$valid = is_array( $grant ) && 1 === ( $grant['schema_version'] ?? null ) && true === ( $grant['enabled'] ?? null ) && $id['site'] === ( $grant['site'] ?? null ) && $id['blog_id'] === ( $grant['blog_id'] ?? null ) && (int) ( $grant['actor_id'] ?? 0 ) > 0;
+		return array( 'production' => true, 'allowed' => $valid, 'reason' => $valid ? 'admin_authorized' : 'authorization_missing' );
+	}
+
+	public static function revoke_production_grant( $disable_canonical = false ) {
+		if ( false !== get_option( self::PRODUCTION_GRANT_OPTION, false ) ) { delete_option( self::PRODUCTION_GRANT_OPTION ); }
+		if ( $disable_canonical ) { update_option( self::CANONICAL_OPTION, 0, false ); }
+	}
+
+	public static function production_takeover_transition( $action, $confirmed, $nonce ) {
+		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || ! self::can_manage_production_takeover() || ! wp_verify_nonce( $nonce, 'yby_docs_settings_save' ) ) {
+			return new WP_Error( 'docs_production_forbidden', __( 'You do not have permission to change the production Docs takeover.', 'yby-core' ) );
+		}
+		if ( ! YBY_Module_Registry::is_enabled( 'docs_os' ) || self::is_nonproduction_site() ) {
+			return new WP_Error( 'docs_production_scope', __( 'This action is only available for an enabled production Docs module.', 'yby-core' ) );
+		}
+		if ( 'revoke' === $action ) {
+			self::revoke_production_grant( true );
+			return true;
+		}
+		if ( 'grant' !== $action || true !== $confirmed || ! (bool) get_option( self::CANONICAL_OPTION, false ) ) {
+			return new WP_Error( 'docs_production_confirmation', __( 'Save Canonical Frontend and explicitly confirm production takeover first.', 'yby-core' ) );
+		}
+		$status = self::production_gate_status();
+		if ( in_array( $status['reason'], array( 'betterdocs_active', 'server_denied' ), true ) ) {
+			return new WP_Error( 'docs_production_blocked', __( 'Production takeover is blocked by BetterDocs or the server policy.', 'yby-core' ) );
+		}
+		if ( 'server_authorized' === $status['reason'] ) { return true; }
+		$identity = self::production_site_identity();
+		$grant = array_merge( array( 'schema_version' => 1, 'enabled' => true, 'actor_id' => (int) get_current_user_id(), 'granted_at' => time() ), $identity );
+		update_option( self::PRODUCTION_GRANT_OPTION, $grant, false );
+		if ( ! self::production_gate_status()['allowed'] ) {
+			self::revoke_production_grant();
+			return new WP_Error( 'docs_production_save_failed', __( 'Production takeover could not be saved.', 'yby-core' ) );
+		}
+		return true;
+	}
+
+	public static function on_legacy_plugin_activated( $plugin ) {
+		if ( in_array( $plugin, array( 'betterdocs/betterdocs.php', 'betterdocs-pro/betterdocs-pro.php' ), true ) && false !== get_option( self::PRODUCTION_GRANT_OPTION, false ) ) {
+			self::revoke_production_grant( true );
+		}
+	}
+
+	public static function on_module_change( $old_value, $new_value ) {
+		if ( ! in_array( 'docs_os', (array) $new_value, true ) && false !== get_option( self::PRODUCTION_GRANT_OPTION, false ) ) {
+			self::revoke_production_grant( true );
+		}
+	}
+
+	public function canonical_enabled() {
+		if ( ! (bool) get_option( self::CANONICAL_OPTION, false ) ) { return false; }
+		return self::production_gate_status()['allowed'];
 	}
 
 	public function is_canonical_request() {

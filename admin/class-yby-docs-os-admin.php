@@ -416,12 +416,24 @@ class YBY_Docs_OS_Admin {
 			'settings' => self::get_settings(),
 			'module_enabled' => YBY_Module_Registry::is_enabled( 'docs_os' ),
 			'canonical_enabled' => (bool) get_option( YBY_Docs_Runtime::CANONICAL_OPTION, false ),
+			'production_gate' => YBY_Docs_Runtime::production_gate_status(),
+			'production_manage_allowed' => YBY_Docs_Runtime::can_manage_production_takeover(),
 			'r2' => $r2,
 		);
 		$this->render_workbench( self::SETTINGS_PAGE_SLUG, 'Docs OS', 'docs-os-settings.php', $data );
 	}
 	protected function save_settings_request() {
 		check_admin_referer( 'yby_docs_settings_save', 'yby_docs_settings_nonce' );
+		if ( isset( $_POST['docs_production_action'] ) ) {
+			$action = sanitize_key( wp_unslash( $_POST['docs_production_action'] ) );
+			$nonce = sanitize_text_field( wp_unslash( $_POST['yby_docs_settings_nonce'] ?? '' ) );
+			$result = YBY_Docs_Runtime::production_takeover_transition( $action, isset( $_POST['docs_production_confirm'] ) && '1' === $_POST['docs_production_confirm'], $nonce );
+			if ( is_wp_error( $result ) ) {
+				wp_die( esc_html( $result->get_error_message() ), '', array( 'response' => 403, 'back_link' => true ) );
+			}
+			wp_safe_redirect( add_query_arg( array( 'page' => self::SETTINGS_PAGE_SLUG, 'tab' => 'advanced', 'saved' => 1 ), admin_url( 'admin.php' ) ) );
+			exit;
+		}
 		$settings = self::get_settings();
 		$tab = sanitize_key( wp_unslash( $_POST['settings_tab'] ?? 'basic' ) );
 		$settings['site_title'] = sanitize_text_field( wp_unslash( $_POST['site_title'] ?? $settings['site_title'] ) );
@@ -446,7 +458,9 @@ class YBY_Docs_OS_Admin {
 			}
 		}
 		if ( isset( $_POST['canonical_control_present'] ) ) {
-			update_option( YBY_Docs_Runtime::CANONICAL_OPTION, isset( $_POST['canonical_enabled'] ) ? 1 : 0, false );
+			$enabled_canonical = isset( $_POST['canonical_enabled'] );
+			update_option( YBY_Docs_Runtime::CANONICAL_OPTION, $enabled_canonical ? 1 : 0, false );
+			if ( ! $enabled_canonical && ! empty( YBY_Docs_Runtime::production_gate_status()['production'] ) ) { YBY_Docs_Runtime::revoke_production_grant(); }
 		}
 		$tab = sanitize_key( wp_unslash( $_POST['settings_tab'] ?? 'basic' ) );
 		wp_safe_redirect( add_query_arg( array( 'page' => self::SETTINGS_PAGE_SLUG, 'tab' => $tab, 'saved' => 1 ), admin_url( 'admin.php' ) ) );

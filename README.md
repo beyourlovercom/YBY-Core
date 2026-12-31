@@ -2,11 +2,11 @@
 
 Andy Core is the shared WordPress foundation plugin for managed websites.
 
-## v2.3.20 LOCAL signed test candidate (2026-12-31)
+## v2.3.21 LOCAL signed test candidate (2026-12-31)
 
-- Product version: `2.3.20` (native Docs Help Center home).
+- Product version: `2.3.21` (native Docs production takeover).
 - Database version: `1.5.0`; Updater compatibility database version: `1.4.0`.
-- The native Help Center homepage matches the approved 3+3+1 layout using real category ordering, native search and recent activity. The v2.3.19 article view and all article routes, content, taxonomies and consent stay unchanged.
+- The existing Docs settings page now exposes explicit site-bound production takeover authorization for a permitted WordPress administrator; no automatic activation, no server config editing, BetterDocs inactive required. Existing home/article, routes, data and Analytics remain unchanged.
 - No automatic Stable/WWW deployment, no analytics changes.
 
 ## v2.3.17 signed manual-install candidate (2026-12-30)
