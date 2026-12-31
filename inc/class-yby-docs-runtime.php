@@ -313,6 +313,9 @@ class YBY_Docs_Runtime {
 			if ( is_wp_error( $data['categories'] ) ) { $data['categories'] = array(); }
 			$args = array( 'post_type' => $this->post_type(), 'post_status' => 'publish', 'numberposts' => '' !== $query ? 50 : max( 1, absint( $settings['docs_per_category'] ) ), 'orderby' => '' !== $query ? 'title' : 'modified', 'order' => '' !== $query ? 'ASC' : 'DESC' );
 			if ( '' !== $query ) { $args['s'] = $query; }
+			$scope = isset( $_GET['docs_scope'] ) ? sanitize_title( wp_unslash( $_GET['docs_scope'] ) ) : '';
+			$scope_term = $scope ? get_term_by( 'slug', $scope, $this->taxonomy() ) : false;
+			if ( $scope_term ) { $args['tax_query'] = array( array( 'taxonomy' => $this->taxonomy(), 'field' => 'term_id', 'terms' => $scope_term->term_id ) ); $args['numberposts'] = 50; $data['query'] = '' !== $query ? $query : $scope_term->name; }
 			$data['docs'] = get_posts( $args );
 			return $data;
 		}
@@ -397,6 +400,78 @@ class YBY_Docs_Runtime {
 		}
 		echo '</div>';
 	}
+	protected function document_navigation( $post, $terms ) {
+		$all = get_terms( array( 'taxonomy' => $this->taxonomy(), 'hide_empty' => false, 'orderby' => 'name' ) );
+		if ( is_wp_error( $all ) ) { $all = array(); }
+		$terms = is_wp_error( $terms ) ? array() : $terms;
+		$active = null; $depth = -1;
+		foreach ( $terms as $term ) {
+			$n = count( get_ancestors( $term->term_id, $this->taxonomy(), 'taxonomy' ) );
+			if ( $n > $depth ) { $active = $term; $depth = $n; }
+		}
+		$ancestors = $active ? array_map( 'intval', get_ancestors( $active->term_id, $this->taxonomy(), 'taxonomy' ) ) : array();
+		$siblings = get_posts( array(
+			'post_type' => $this->post_type(), 'post_status' => 'publish', 'numberposts' => -1,
+			'has_password' => false, 'orderby' => array( 'menu_order' => 'ASC', 'ID' => 'DESC' ),
+			'tax_query' => $active ? array( array( 'taxonomy' => $this->taxonomy(), 'field' => 'term_id', 'terms' => $active->term_id, 'include_children' => false ) ) : array( array( 'taxonomy' => $this->taxonomy(), 'operator' => 'NOT EXISTS' ) ),
+		) );
+		return array( 'all' => $all, 'active' => $active, 'ancestors' => $ancestors, 'siblings' => $siblings );
+	}
+
+	protected function render_document_search( $navigation ) {
+		$action = $this->canonical_render ? $this->docs_home_url() : home_url( '/' );
+		echo '<section class="yby-docs-document-search" aria-label="' . esc_attr__( 'Search documentation', 'yby-core' ) . '"><form method="get" action="' . esc_url( $action ) . '">';
+		if ( ! $this->canonical_render ) { echo '<input type="hidden" name="' . esc_attr( self::PREVIEW_VAR ) . '" value="home">'; }
+		echo '<label class="yby-docs-search-field"><span aria-hidden="true">&#9906;</span><input type="search" name="q" aria-label="' . esc_attr__( 'Search documentation', 'yby-core' ) . '" placeholder="' . esc_attr__( 'Search...', 'yby-core' ) . '"></label><select name="docs_scope" aria-label="' . esc_attr__( 'Document category', 'yby-core' ) . '"><option value="">' . esc_html__( 'All Categories', 'yby-core' ) . '</option>';
+		foreach ( $navigation['all'] as $term ) {
+			echo '<option value="' . esc_attr( $term->slug ) . '">' . esc_html( str_repeat( '— ', count( get_ancestors( $term->term_id, $this->taxonomy(), 'taxonomy' ) ) ) . $term->name ) . '</option>';
+		}
+		echo '</select><button type="submit">' . esc_html__( 'Search', 'yby-core' ) . '</button></form></section>';
+	}
+
+	protected function render_document_tree( $navigation, $post, $parent = 0 ) {
+		foreach ( $navigation['all'] as $term ) {
+			if ( (int) $term->parent !== (int) $parent ) { continue; }
+			$active = $navigation['active'] && (int) $term->term_id === (int) $navigation['active']->term_id;
+			$open = $active || in_array( (int) $term->term_id, $navigation['ancestors'], true );
+			$url = $this->surface_url( 'category', array( 'doc_category' => $term->slug ), $term );
+			$children = array_filter( $navigation['all'], static function ( $child ) use ( $term ) { return (int) $child->parent === (int) $term->term_id; } );
+			echo '<div class="yby-docs-tree-node">';
+			echo '<a class="yby-docs-tree-category' . ( $active ? ' is-active' : '' ) . '" href="' . esc_url( $url ) . '">' . esc_html( $term->name ) . '</a>';
+			if ( $active ) { $this->render_sibling_links( $navigation['siblings'], $post ); }
+			if ( $children ) {
+				if ( $open ) { echo '<div class="yby-docs-tree-children">'; $this->render_document_tree( $navigation, $post, $term->term_id ); echo '</div>'; }
+				else { echo '<details class="yby-docs-tree-children"><summary>' . esc_html__( 'Subcategories', 'yby-core' ) . '</summary>'; $this->render_document_tree( $navigation, $post, $term->term_id ); echo '</details>'; }
+			}
+			echo '</div>';
+		}
+	}
+
+	protected function render_sibling_links( $siblings, $post ) {
+		echo '<ul class="yby-docs-siblings">';
+		foreach ( $siblings as $sibling ) {
+			$current = (int) $sibling->ID === (int) $post->ID;
+			echo '<li><a' . ( $current ? ' aria-current="page"' : '' ) . ' href="' . esc_url( $this->surface_url( 'document', array( 'doc_id' => $sibling->ID ), $sibling ) ) . '"><span aria-hidden="true">&#9636;</span>' . esc_html( get_the_title( $sibling ) ) . '</a></li>';
+		}
+		echo '</ul>';
+	}
+
+	protected function render_document_footer( $post, $siblings ) {
+		$prev = null; $next = null;
+		foreach ( $siblings as $index => $sibling ) {
+			if ( (int) $sibling->ID !== (int) $post->ID ) { continue; }
+			$prev = $siblings[ $index - 1 ] ?? null; $next = $siblings[ $index + 1 ] ?? null; break;
+		}
+		echo '<footer class="yby-docs-article-footer"><div class="yby-docs-share"><span>' . esc_html__( 'Share This Article:', 'yby-core' ) . '</span><button type="button" data-yby-docs-copy hidden>' . esc_html__( 'Copy link', 'yby-core' ) . '</button><button type="button" data-yby-docs-share hidden>' . esc_html__( 'Share', 'yby-core' ) . '</button></div>';
+		if ( $this->legacy_byl_site() ) { echo '<p class="yby-docs-help"><a href="' . esc_url( 'mailto:support@beyourlover.com' ) . '">' . esc_html__( 'Still stuck? How can we help?', 'yby-core' ) . '</a></p>'; }
+		echo '<nav class="yby-docs-prev-next" aria-label="' . esc_attr__( 'Adjacent documentation', 'yby-core' ) . '">';
+		foreach ( array( 'previous' => $prev, 'next' => $next ) as $direction => $adjacent ) {
+			if ( ! $adjacent ) { continue; }
+			echo '<a class="yby-docs-' . esc_attr( $direction ) . '" href="' . esc_url( $this->surface_url( 'document', array( 'doc_id' => $adjacent->ID ), $adjacent ) ) . '"><span>' . esc_html( 'previous' === $direction ? '←' : '→' ) . '</span>' . esc_html( get_the_title( $adjacent ) ) . '</a>';
+		}
+		echo '</nav></footer>';
+	}
+
 	protected function render_surface( $surface, $data ) {
 		if ( 'home' === $surface ) {
 			$settings = $data['settings'];
@@ -414,15 +489,32 @@ class YBY_Docs_Runtime {
 		}
 		$post = $data['post'];
 		if ( ! $post ) { echo '<section class="yby-docs-content"><h1>' . esc_html__( 'Document unavailable', 'yby-core' ) . '</h1></section>'; return; }
-		echo '<nav class="yby-docs-breadcrumb"><a href="' . esc_url( $this->surface_url( 'home' ) ) . '">Docs</a>';
-		foreach ( $data['terms'] as $term ) { echo '<span>/</span><a href="' . esc_url( $this->surface_url( 'category', array( 'doc_category' => $term->slug ), $term ) ) . '">' . esc_html( $term->name ) . '</a>'; }
 		$settings = $data['settings'];
-		echo '</nav><article class="yby-docs-document' . ( empty( $settings['show_toc'] ) ? ' yby-docs-document-no-toc' : '' ) . '">';
-		if ( ! empty( $settings['show_toc'] ) ) { echo '<aside class="yby-docs-toc" data-yby-docs-toc><strong>' . esc_html__( 'Table of Contents', 'yby-core' ) . '</strong><ol></ol></aside>'; }
+		$navigation = $this->document_navigation( $post, $data['terms'] );
+		if ( ! empty( $settings['show_search'] ) ) { $this->render_document_search( $navigation ); }
+		echo '<article class="yby-docs-document yby-docs-document-v2">';
+		echo '<aside class="yby-docs-category-nav"><details open data-yby-docs-nav><summary>' . esc_html__( 'Browse documentation', 'yby-core' ) . '</summary><nav aria-label="' . esc_attr__( 'Documentation categories', 'yby-core' ) . '">';
+		$this->render_document_tree( $navigation, $post );
+		if ( ! $navigation['active'] && $navigation['siblings'] ) { echo '<strong class="yby-docs-tree-category">' . esc_html__( 'Uncategorized', 'yby-core' ) . '</strong>'; $this->render_sibling_links( $navigation['siblings'], $post ); }
+		echo '</nav></details></aside><div class="yby-docs-article"><nav class="yby-docs-breadcrumb" aria-label="' . esc_attr__( 'Breadcrumb', 'yby-core' ) . '"><a href="' . esc_url( home_url( '/' ) ) . '">' . esc_html__( 'Home', 'yby-core' ) . '</a><span>›</span><a href="' . esc_url( $this->surface_url( 'home' ) ) . '">' . esc_html__( 'Documents', 'yby-core' ) . '</a>';
+		if ( $navigation['active'] ) {
+			$trail = array_reverse( $navigation['ancestors'] ); $trail[] = $navigation['active']->term_id;
+			foreach ( $trail as $term_id ) {
+				$term = get_term( $term_id, $this->taxonomy() );
+				if ( ! $term || is_wp_error( $term ) ) { continue; }
+				echo '<span>›</span><a href="' . esc_url( $this->surface_url( 'category', array( 'doc_category' => $term->slug ), $term ) ) . '">' . esc_html( $term->name ) . '</a>';
+			}
+		}
+		echo '<span>›</span><span aria-current="page">' . esc_html( get_the_title( $post ) ) . '</span></nav>';
 		$rendered_content = apply_filters( 'the_content', $post->post_content );
 		$rendered_content = $this->resolve_asset_urls( $post, $rendered_content );
-		echo '<div class="yby-docs-article"><p class="yby-docs-eyebrow">Document</p><h1>' . esc_html( get_the_title( $post ) ) . '</h1><div class="yby-docs-entry" data-yby-docs-entry>' . $rendered_content . '</div>';
+		$words = str_word_count( wp_strip_all_tags( $rendered_content ) );
+		$minutes = max( 1, (int) ceil( $words / 220 ) );
+		echo '<h1>' . esc_html( get_the_title( $post ) ) . '</h1><div class="yby-docs-reading"><span>' . esc_html( sprintf( _n( '%d min read', '%d min read', $minutes, 'yby-core' ), $minutes ) ) . '</span><button type="button" data-yby-docs-listen hidden>' . esc_html__( 'Listen', 'yby-core' ) . '</button><button type="button" data-yby-docs-copy hidden>' . esc_html__( 'Copy page', 'yby-core' ) . '</button><button type="button" data-yby-docs-print hidden>' . esc_html__( 'Print', 'yby-core' ) . '</button><span class="yby-docs-action-status" data-yby-docs-status role="status"></span></div>';
+		if ( ! empty( $settings['show_toc'] ) ) { echo '<aside class="yby-docs-toc" data-yby-docs-toc><strong>' . esc_html__( 'Table of Contents', 'yby-core' ) . '</strong><ol></ol></aside>'; }
+		echo '<div class="yby-docs-entry" data-yby-docs-entry>' . $rendered_content . '</div>';
 		if ( ! empty( $settings['show_related'] ) && ! empty( $data['related'] ) ) { echo '<section class="yby-docs-related"><h2>' . esc_html__( 'Related Docs', 'yby-core' ) . '</h2>'; $this->render_doc_list( $data['related'] ); echo '</section>'; }
+		$this->render_document_footer( $post, $navigation['siblings'] );
 		echo '</div></article>';
 	}
 
