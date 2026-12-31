@@ -3,7 +3,7 @@
 if (!defined('ABSPATH') || getenv('ANDY_P0_SYNTHETIC_DB')!=='1') throw new RuntimeException('Synthetic gate required');
 require_once YBY_CORE_PLUGIN_DIR.'inc/class-yby-docs-runtime.php';
 function docs_ok($ok,$msg){if(!$ok)throw new RuntimeException($msg);echo "PASS $msg\n";}
-add_filter('home_url',static function($url){return preg_replace('#^https?://[^/]+#','https://local.beyourlover.com',$url);},999);
+add_filter('home_url',static function($url){return preg_replace('#^https?://[^/]+(?:/p0-wordpress)?#','https://local.beyourlover.com',$url);},999);
 global $wp_rewrite; $wp_rewrite->set_permalink_structure('/%postname%/');
 $r=new YBY_Docs_Runtime(); $r->register_content_model();
 docs_ok(post_type_exists('docs')&&taxonomy_exists('doc_category')&&taxonomy_exists('doc_tag'),'native model exists');
