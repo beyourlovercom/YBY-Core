@@ -141,7 +141,36 @@ $tabs = array(
 				<header><h2>高级</h2></header>
 				<div class="yby-settings-fields">
 					<input type="hidden" name="canonical_control_present" value="1">
-					<label class="yby-toggle-row"><span><strong>Canonical Frontend</strong><small>Local 可直接切换；Production 仍必须额外满足 YBY_DOCS_OS_CANONICAL_PRODUCTION_ENABLED 常量，保持 fail-close。</small></span><input type="checkbox" name="canonical_enabled" value="1" <?php checked( $data['canonical_enabled'] ); ?>><i></i></label>
+					<label class="yby-toggle-row"><span><strong>Canonical Frontend</strong><small>Local 可直接切换；正式站须独立明确授权接管（或已存在有效服务器授权），只影响 Docs，不影响 Analytics。</small></span><input type="checkbox" name="canonical_enabled" value="1" <?php checked( $data['canonical_enabled'] ); ?>><i></i></label>
+					<?php
+					$gate = $data['production_gate'];
+					$effective = ! empty( $data['module_enabled'] ) && ! empty( $data['canonical_enabled'] ) && ! empty( $gate['allowed'] );
+					$reasons = array(
+						'nonproduction' => 'LOCAL / 开发环境，无需正式接管授权。',
+						'betterdocs_active' => 'BetterDocs 或 BetterDocs Pro 仍在运行，请先停用两者。',
+						'server_authorized' => '服务器已明确授权正式 Docs 接管。',
+						'server_denied' => '服务器明确禁止正式接管，后台无法覆盖。',
+						'authorization_missing' => '正式接管未授权。仅保存 Canonical 开关不会启动正式前端。',
+						'admin_authorized' => '本网站管理员已明确授权正式 Docs 接管。',
+					);
+					?>
+					<div class="yby-contract-note">
+						<strong>正式 Docs 接管：<?php echo $effective ? '当前有效' : '未生效'; ?></strong>
+						<p><?php echo esc_html( $reasons[ $gate['reason'] ] ?? '状态未知，默认不接管。' ); ?></p>
+						<?php if ( ! empty( $gate['production'] ) && ! empty( $data['production_manage_allowed'] ) ) : ?>
+							<?php if ( 'authorization_missing' === $gate['reason'] && ! empty( $data['canonical_enabled'] ) ) : ?>
+								<label><input type="checkbox" name="docs_production_confirm" value="1"> 我确认 BetterDocs 两插件已停用，正式使用 Andy Docs 前端并保留现有文档、地址及 SEO。</label>
+								<p><button type="submit" name="docs_production_action" value="grant" class="button button-primary">启用正式文档接管</button></p>
+							<?php elseif ( 'authorization_missing' === $gate['reason'] ) : ?>
+								<p>先勾选 Canonical Frontend 并保存，再确认正式接管。</p>
+							<?php endif; ?>
+							<?php if ( ! empty( $data['canonical_enabled'] ) || 'admin_authorized' === $gate['reason'] ) : ?>
+								<p><button type="submit" name="docs_production_action" value="revoke" class="button">停用正式文档接管</button></p>
+							<?php endif; ?>
+						<?php elseif ( ! empty( $gate['production'] ) ) : ?>
+							<p>正式授权仅限具备站点设置和插件管理权限的管理员。</p>
+						<?php endif; ?>
+					</div>
 					<div class="yby-contract-note"><strong>Runtime Contract</strong><p>post_type=docs · taxonomy=doc_category · base_path=/docs · related=Docs OS → BetterDocs legacy fallback。</p></div>
 				</div>
 			</section>

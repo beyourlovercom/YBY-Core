@@ -1,3 +1,8 @@
+## v2.3.21 - 2026-12-31 (signed manual-install candidate)
+
+- Docs-only production takeover authorization in existing Advanced settings. Explicit, site-bound, default OFF, administrator capability/POST/nonce, blocked by active BetterDocs or explicit server denial. Revocation clears canonical and takeover grant.
+- Existing home/article and 46-route contracts, data, local behavior and Analytics gates unchanged; no automatic site release.
+
 ## v2.3.20 - 2026-12-31 (signed LOCAL test candidate)
 
 - Native Help Center homepage aligned to owner-approved preview: hero search, dynamic ordered category cards, real recent activity and accessible See more.
