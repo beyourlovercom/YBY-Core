@@ -1,3 +1,8 @@
+## v2.3.18 - 2026-12-31 (signed LOCAL test candidate)
+
+- Native Docs fallback URL parity with BetterDocs: leaf-category articles, hierarchical category archives, tags, verified exact BYL aliases and genuine 404. Existing data and authority preserved.
+- All v2.3.17 Analytics/Consent and existing platform modules unchanged; no schema migration or WWW release.
+
 ## v2.3.17 - 2026-12-30 (signed manual-install candidate)
 
 - Existing CookieConsent / Analytics module: independent, default-OFF 18+ self-declaration with approved V3 combined entry, editable age copy, native preferences, necessary-only plain Enter and no collection without explicit optional consent plus adult declaration.

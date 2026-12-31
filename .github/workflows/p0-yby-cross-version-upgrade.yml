@@ -66,7 +66,7 @@ jobs:
           rm -rf "$site/wp-content/plugins/yby-core"
           mkdir -p "$site/wp-content/plugins/yby-core"
           git archive HEAD | tar -x -C "$site/wp-content/plugins/yby-core"
-          grep -F 'Version:           2.3.17' "$site/wp-content/plugins/yby-core/yby-core.php"
+          grep -F 'Version:           2.3.18' "$site/wp-content/plugins/yby-core/yby-core.php"
           : > "$RUNNER_TEMP/p0-wp-debug.log"
           ANDY_P0_SYNTHETIC_DB=1 php "$RUNNER_TEMP/wp-cli.phar" eval-file "$GITHUB_WORKSPACE/tests/p0-connector-dbdelta-wordpress-mysql.php" --path="$site"
           if grep -E 'WordPress database error|PHP Fatal error' "$RUNNER_TEMP/p0-wp-debug.log"; then
@@ -85,6 +85,12 @@ jobs:
           set -euo pipefail
           site="$RUNNER_TEMP/p0-wordpress"
           ANDY_P0_SYNTHETIC_DB=1 php "$RUNNER_TEMP/wp-cli.phar" eval-file "$GITHUB_WORKSPACE/tests/v181-analytics-owner-settings-wordpress.php" --path="$site"
+      - name: Native Docs URL parity in real WordPress
+        shell: bash
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/p0-wordpress"
+          ANDY_P0_SYNTHETIC_DB=1 php "$RUNNER_TEMP/wp-cli.phar" eval-file "$GITHUB_WORKSPACE/tests/docs-os-native-url-wordpress.php" --path="$site"
       - name: Press native Pages entry and real data isolation
         shell: bash
         run: |

@@ -9,7 +9,7 @@ $js = file_get_contents( $root . '/public/js/yby-docs-os.js' );
 $assert( false !== strpos( $core, "is_enabled( 'docs_os' )" ), 'Docs OS registry gate missing' );
 $assert( preg_match( '/if \( \$docs_enabled \).*?YBY_Docs_Runtime.*?query_vars.*?wp_enqueue_scripts.*?template_redirect/s', $core ), 'Docs runtime hooks must stay behind Docs OS gate' );
 foreach ( array( 'home', 'category', 'document', 'faq', 'tutorial' ) as $surface ) { $assert( false !== strpos( $runtime, "'{$surface}'" ), 'missing surface: ' . $surface ); }
-$assert( false === strpos( $runtime, 'add_rewrite_rule' ) && false === strpos( $runtime, 'template_include' ), 'runtime must preserve existing WordPress routing' );
+$assert( false !== strpos( $runtime, 'add_rewrite_rule' ) && false !== strpos( $runtime, 'native_model_owner' ) && false === strpos( $runtime, 'template_include' ), 'native fallback rewrite only, no theme takeover' );
 $assert( false !== strpos( $runtime, "'post_type' => 'docs'" ) && false !== strpos( $runtime, "'taxonomy' => 'doc_category'" ), 'default Docs contract must preserve existing data model' );
 $assert( false !== strpos( $runtime, "apply_filters( 'yby_docs_os_contract'" ), 'reusable Docs contract filter missing' );
 $assert( false !== strpos( $runtime, '$this->post_type()' ) && false !== strpos( $runtime, '$this->taxonomy()' ), 'runtime must resolve post type/taxonomy through contract' );
