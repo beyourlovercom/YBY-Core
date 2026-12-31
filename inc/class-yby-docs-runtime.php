@@ -94,6 +94,23 @@ class YBY_Docs_Runtime {
 				)
 			);
 		}
+
+		// BYL has one verified pre-existing Glossary archive. No broad /wiki/ rewrite.
+		if ( $this->legacy_byl_site() && ! taxonomy_exists( 'glossaries' ) ) {
+			register_taxonomy( 'glossaries', array( $post_type ), array(
+				'labels' => array( 'name' => __( 'Glossary', 'yby-core' ) ),
+				'public' => true, 'show_ui' => false, 'show_in_rest' => true,
+				'hierarchical' => false, 'query_var' => true, 'rewrite' => false,
+				'capabilities' => array( 'manage_terms' => 'manage_doc_terms', 'edit_terms' => 'edit_doc_terms', 'delete_terms' => 'delete_doc_terms', 'assign_terms' => 'edit_docs' ),
+			) );
+		}
+		if ( $this->legacy_byl_site() ) {
+			$glossary = get_term_by( 'id', 865, 'glossaries' );
+			if ( $glossary instanceof WP_Term && 'affiliate' === $glossary->slug ) {
+				add_rewrite_rule( '^wiki/affiliate/?$', 'index.php?glossaries=affiliate', 'top' );
+				add_filter( 'term_link', array( $this, 'native_glossary_link' ), 20, 3 );
+			}
+		}
 		$base = preg_quote( trim( $contract['base_path'], '/' ), '#' );
 		add_rewrite_rule( '^' . $base . '/([^/]+)/([^/]+)/?$', 'index.php?post_type=' . $post_type . '&name=$matches[2]', 'top' );
 		add_filter( 'post_type_link', array( $this, 'native_doc_link' ), 20, 3 );
@@ -103,6 +120,11 @@ class YBY_Docs_Runtime {
 	protected function legacy_byl_site() {
 		$host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
 		return in_array( $host, array( 'beyourlover.com', 'www.beyourlover.com', 'local.beyourlover.com' ), true );
+	}
+
+	public function native_glossary_link( $url, $term, $taxonomy ) {
+		if ( $this->native_model_owner() && $this->legacy_byl_site() && 'glossaries' === $taxonomy && $term instanceof WP_Term && 865 === (int) $term->term_id && 'affiliate' === $term->slug ) { return home_url( '/wiki/affiliate/' ); }
+		return $url;
 	}
 
 	public function native_doc_link( $url, $post, $leavename = false ) {
@@ -178,7 +200,7 @@ class YBY_Docs_Runtime {
 
 	public function is_canonical_request() {
 		if ( ! $this->canonical_enabled() ) { return false; }
-		if ( is_singular( $this->post_type() ) || is_tax( $this->taxonomy() ) || is_tax( 'doc_tag' ) || is_post_type_archive( $this->post_type() ) ) { return true; }
+		if ( is_singular( $this->post_type() ) || is_tax( $this->taxonomy() ) || is_tax( 'doc_tag' ) || ( $this->native_model_owner() && $this->legacy_byl_site() && is_tax( 'glossaries', 'affiliate' ) ) || is_post_type_archive( $this->post_type() ) ) { return true; }
 		$path = trim( (string) wp_parse_url( isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '', PHP_URL_PATH ), '/' );
 		$contract = $this->contract();
 		return trim( $contract['base_path'], '/' ) === $path;
@@ -200,11 +222,11 @@ class YBY_Docs_Runtime {
 			$surface = 'document';
 			$context['doc_id'] = get_queried_object_id();
 			$context['allow_unpublished'] = is_preview() && current_user_can( 'edit_post', $context['doc_id'] );
-		} elseif ( is_tax( $this->taxonomy() ) || is_tax( 'doc_tag' ) ) {
+		} elseif ( is_tax( $this->taxonomy() ) || is_tax( 'doc_tag' ) || ( $this->native_model_owner() && $this->legacy_byl_site() && is_tax( 'glossaries', 'affiliate' ) ) ) {
 			$surface = 'category';
 			$term = get_queried_object();
 			$context['doc_category'] = $term && isset( $term->slug ) ? $term->slug : '';
-			$context['doc_taxonomy'] = $term && isset( $term->taxonomy ) && 'doc_tag' === $term->taxonomy ? 'doc_tag' : $this->taxonomy();
+			$context['doc_taxonomy'] = $term && isset( $term->taxonomy ) && in_array( $term->taxonomy, array( 'doc_tag', 'glossaries' ), true ) ? $term->taxonomy : $this->taxonomy();
 		} else {
 			$surface = 'home';
 		}
@@ -296,7 +318,7 @@ class YBY_Docs_Runtime {
 		}
 		if ( 'category' === $surface ) {
 			$slug = sanitize_title( isset( $context['doc_category'] ) ? $context['doc_category'] : ( isset( $_GET['doc_category'] ) ? wp_unslash( $_GET['doc_category'] ) : '' ) );
-			$taxonomy = isset( $context['doc_taxonomy'] ) && 'doc_tag' === $context['doc_taxonomy'] ? 'doc_tag' : $this->taxonomy();
+			$taxonomy = isset( $context['doc_taxonomy'] ) && in_array( $context['doc_taxonomy'], array( 'doc_tag', 'glossaries' ), true ) ? $context['doc_taxonomy'] : $this->taxonomy();
 			$term = $slug ? get_term_by( 'slug', $slug, $taxonomy ) : false;
 			$data['term'] = $term;
 			$data['title'] = $term ? $term->name : __( 'Docs Category', 'yby-core' );
