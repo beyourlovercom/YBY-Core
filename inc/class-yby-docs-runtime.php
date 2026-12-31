@@ -305,18 +305,37 @@ class YBY_Docs_Runtime {
 		$query = sanitize_text_field( isset( $_GET['q'] ) ? wp_unslash( $_GET['q'] ) : '' );
 		$data['query'] = $query;
 		if ( 'home' === $surface ) {
-			$term_args = array( 'taxonomy' => $this->taxonomy(), 'hide_empty' => false, 'number' => max( 1, absint( $settings['category_limit'] ) ) );
-			if ( 'manual' === $settings['sort'] ) { $term_args['meta_key'] = 'doc_category_order'; $term_args['orderby'] = 'meta_value_num'; $term_args['order'] = 'ASC'; }
-			elseif ( 'name' === $settings['sort'] ) { $term_args['orderby'] = 'name'; $term_args['order'] = 'ASC'; }
-			else { $term_args['orderby'] = 'count'; $term_args['order'] = 'DESC'; }
+			$term_args = array( 'taxonomy' => $this->taxonomy(), 'hide_empty' => false );
 			$data['categories'] = get_terms( $term_args );
 			if ( is_wp_error( $data['categories'] ) ) { $data['categories'] = array(); }
-			$args = array( 'post_type' => $this->post_type(), 'post_status' => 'publish', 'numberposts' => '' !== $query ? 50 : max( 1, absint( $settings['docs_per_category'] ) ), 'orderby' => '' !== $query ? 'title' : 'modified', 'order' => '' !== $query ? 'ASC' : 'DESC' );
-			if ( '' !== $query ) { $args['s'] = $query; }
+			// Preserve the actual editorial category ordering where every category has one.
+			$orders = array();
+			foreach ( $data['categories'] as $term ) {
+				$value = get_term_meta( $term->term_id, 'doc_category_order', true );
+				if ( is_numeric( $value ) ) { $orders[ $term->term_id ] = (int) $value; }
+			}
+			$ordered = count( $orders ) === count( $data['categories'] );
+			usort( $data['categories'], static function ( $a, $b ) use ( $orders, $ordered, $settings ) {
+				if ( $ordered || 'manual' === $settings['sort'] ) {
+					$diff = ( $orders[ $a->term_id ] ?? PHP_INT_MAX ) <=> ( $orders[ $b->term_id ] ?? PHP_INT_MAX );
+					if ( $diff ) { return $diff; }
+				} elseif ( 'name' !== $settings['sort'] ) {
+					$diff = (int) $b->count <=> (int) $a->count;
+					if ( $diff ) { return $diff; }
+				}
+				return strcasecmp( $a->name, $b->name );
+			} );
+			$data['categories'] = array_slice( $data['categories'], 0, max( 1, absint( $settings['category_limit'] ) ) );
+			$data['recent'] = ! empty( $settings['show_recent'] ) ? get_posts( array( 'post_type' => $this->post_type(), 'post_status' => 'publish', 'has_password' => false, 'numberposts' => 100, 'orderby' => array( 'modified' => 'DESC', 'ID' => 'DESC' ) ) ) : array();
 			$scope = isset( $_GET['docs_scope'] ) ? sanitize_title( wp_unslash( $_GET['docs_scope'] ) ) : '';
 			$scope_term = $scope ? get_term_by( 'slug', $scope, $this->taxonomy() ) : false;
-			if ( $scope_term ) { $args['tax_query'] = array( array( 'taxonomy' => $this->taxonomy(), 'field' => 'term_id', 'terms' => $scope_term->term_id ) ); $args['numberposts'] = 50; $data['query'] = '' !== $query ? $query : $scope_term->name; }
-			$data['docs'] = get_posts( $args );
+			$data['search_active'] = '' !== $query || (bool) $scope_term;
+			$data['scope_term'] = $scope_term;
+			$data['search_label'] = '' !== $query ? $query : ( $scope_term ? $scope_term->name : '' );
+			$args = array( 'post_type' => $this->post_type(), 'post_status' => 'publish', 'has_password' => false, 'numberposts' => 100, 'orderby' => 'title', 'order' => 'ASC' );
+			if ( '' !== $query ) { $args['s'] = $query; }
+			if ( $scope_term ) { $args['tax_query'] = array( array( 'taxonomy' => $this->taxonomy(), 'field' => 'term_id', 'terms' => $scope_term->term_id ) ); }
+			$data['docs'] = $data['search_active'] ? get_posts( $args ) : array();
 			return $data;
 		}
 		if ( 'category' === $surface ) {
@@ -472,15 +491,62 @@ class YBY_Docs_Runtime {
 		echo '</nav></footer>';
 	}
 
+	protected function render_home_search( $data ) {
+		$action = $this->canonical_render ? $this->docs_home_url() : home_url( '/' );
+		echo '<form class="yby-docs-home-search" method="get" action="' . esc_url( $action ) . '" role="search">';
+		if ( ! $this->canonical_render ) { echo '<input type="hidden" name="' . esc_attr( self::PREVIEW_VAR ) . '" value="home">'; }
+		if ( ! empty( $data['scope_term'] ) ) { echo '<input type="hidden" name="docs_scope" value="' . esc_attr( $data['scope_term']->slug ) . '">'; }
+		echo '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input type="search" name="q" value="' . esc_attr( $data['query'] ) . '" placeholder="' . esc_attr__( 'Search documentation...', 'yby-core' ) . '" aria-label="' . esc_attr__( 'Search documentation', 'yby-core' ) . '"><button type="submit">' . esc_html__( 'Search', 'yby-core' ) . '</button></form>';
+	}
+
+	protected function render_home_activity( $posts ) {
+		echo '<section class="yby-docs-home-activity" aria-labelledby="yby-docs-recent-heading"><h2 id="yby-docs-recent-heading">' . esc_html__( 'Recent activity', 'yby-core' ) . '</h2><div data-yby-docs-recent>';
+		if ( ! $posts ) { echo '<div class="yby-docs-empty">' . esc_html__( 'No documentation matched this view.', 'yby-core' ) . '</div>'; }
+		foreach ( $posts as $index => $post ) {
+			$terms = wp_get_post_terms( $post->ID, $this->taxonomy() );
+			$group = ! is_wp_error( $terms ) && $terms ? $terms[0] : null;
+			echo '<article class="yby-docs-home-activity-row"' . ( $index >= 5 ? ' data-yby-docs-extra hidden' : '' ) . '><div class="yby-docs-home-article-info"><p class="yby-docs-home-article-category">';
+			if ( $group ) {
+				$parent = $group->parent ? get_term( $group->parent, $this->taxonomy() ) : null;
+				$label = $parent && ! is_wp_error( $parent ) ? $parent->name . ' / ' . $group->name : $group->name;
+				echo '<a href="' . esc_url( $this->surface_url( 'category', array( 'doc_category' => $group->slug ), $group ) ) . '">' . esc_html( $label ) . '</a>';
+			} else { echo esc_html__( 'Uncategorized', 'yby-core' ); }
+			echo '</p><a class="yby-docs-home-article-title" href="' . esc_url( $this->surface_url( 'document', array( 'doc_id' => $post->ID ), $post ) ) . '">' . esc_html( html_entity_decode( get_the_title( $post ), ENT_QUOTES, 'UTF-8' ) ) . '</a></div><time class="yby-docs-home-date" datetime="' . esc_attr( get_post_modified_time( 'Y-m-d', false, $post ) ) . '">' . esc_html( sprintf( __( 'Article updated %s', 'yby-core' ), get_post_modified_time( 'M j, Y', false, $post ) ) ) . '</time></article>';
+		}
+		echo '</div>';
+		if ( count( $posts ) > 5 ) {
+			echo '<button class="yby-docs-home-more" type="button" data-yby-docs-more data-more="' . esc_attr__( 'See more', 'yby-core' ) . '" data-less="' . esc_attr__( 'Show less', 'yby-core' ) . '" aria-expanded="false" hidden>' . esc_html__( 'See more', 'yby-core' ) . '</button><noscript><style>.yby-docs-preview-home [data-yby-docs-extra][hidden]{display:flex!important}</style></noscript>';
+		}
+		echo '</section>';
+	}
+
 	protected function render_surface( $surface, $data ) {
 		if ( 'home' === $surface ) {
 			$settings = $data['settings'];
-			echo '<section class="yby-docs-hero"><p class="yby-docs-eyebrow">Docs OS</p><h1>' . esc_html( $data['title'] ) . '</h1><p>' . esc_html( $data['description'] ) . '</p>';
-			if ( ! empty( $settings['show_search'] ) ) { $this->render_search( $data['query'] ); } echo '</section>';
+			$headline = 'Help Center' === $data['title'] ? __( 'How can we help you?', 'yby-core' ) : $data['title'];
+			echo '<section class="yby-docs-hero yby-docs-home-hero"><div class="yby-docs-home-hero-inner"><h1>' . esc_html( $headline ) . '</h1>';
+			if ( ! empty( $settings['show_search'] ) ) { $this->render_home_search( $data ); }
+			$caption = 'Find answers to common questions about orders, shipping, returns, and more.' === $data['description'] ? __( 'Find answers in our Help Center', 'yby-core' ) : $data['description'];
+			echo '<p class="yby-docs-home-caption">' . esc_html( $caption ) . '</p></div></section>';
+			echo '<div class="yby-docs-home-wrap">';
+			if ( ! empty( $data['search_active'] ) ) {
+				echo '<section class="yby-docs-home-results"><h2>' . esc_html__( 'Search results', 'yby-core' ) . '</h2><div class="yby-docs-home-results-meta"><span role="status">' . esc_html( sprintf( _n( '%d matching article', '%d matching articles', count( $data['docs'] ), 'yby-core' ), count( $data['docs'] ) ) ) . '</span><a href="' . esc_url( $this->surface_url( 'home' ) ) . '">' . esc_html__( 'Clear search', 'yby-core' ) . '</a></div>';
+				$this->render_doc_list( $data['docs'] ); echo '</section>';
+			}
 			if ( ! $this->canonical_render ) { echo '<nav class="yby-docs-quick"><a href="' . esc_url( $this->preview_url( 'faq' ) ) . '">FAQ</a><a href="' . esc_url( $this->preview_url( 'tutorial' ) ) . '">Tutorials</a></nav>'; }
-			if ( ! empty( $settings['show_categories'] ) ) { echo '<section class="yby-docs-grid yby-docs-grid-' . esc_attr( $settings['home_layout'] ) . '">'; foreach ( $data['categories'] as $term ) { $url = $this->surface_url( 'category', array( 'doc_category' => $term->slug ), $term ); echo '<a class="yby-docs-card" href="' . esc_url( $url ) . '"><strong>' . esc_html( $term->name ) . '</strong><span>' . esc_html( (string) $term->count ) . ' docs</span></a>'; } echo '</section>'; }
-			if ( '' !== $data['query'] || ! empty( $settings['show_recent'] ) ) { echo '<section class="yby-docs-content"><h2>' . esc_html( '' !== $data['query'] ? __( 'Search results', 'yby-core' ) : __( 'Latest documentation', 'yby-core' ) ) . '</h2>'; $this->render_doc_list( $data['docs'] ); echo '</section>'; }
-			return;
+			if ( ! empty( $settings['show_categories'] ) ) {
+				echo '<section class="yby-docs-grid yby-docs-home-grid" aria-label="' . esc_attr__( 'Browse categories', 'yby-core' ) . '">';
+				foreach ( $data['categories'] as $term ) {
+					$url = $this->surface_url( 'category', array( 'doc_category' => $term->slug ), $term );
+					echo '<a class="yby-docs-card yby-docs-home-card" href="' . esc_url( $url ) . '"><strong>' . esc_html( $term->name ) . '</strong>';
+					$parent = $term->parent ? get_term( $term->parent, $this->taxonomy() ) : null;
+					if ( $parent && ! is_wp_error( $parent ) ) { echo '<small>' . esc_html( $parent->name ) . '</small>'; }
+					echo '</a>';
+				}
+				echo '</section>';
+			}
+			if ( ! empty( $settings['show_recent'] ) ) { $this->render_home_activity( $data['recent'] ); }
+			echo '</div>'; return;
 		}
 		if ( in_array( $surface, array( 'category', 'faq', 'tutorial' ), true ) ) {
 			echo '<section class="yby-docs-content"><p class="yby-docs-eyebrow">' . esc_html( ucfirst( $surface ) ) . '</p><h1>' . esc_html( $data['title'] ) . '</h1>';

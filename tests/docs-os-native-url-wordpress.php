@@ -44,4 +44,14 @@ ob_start();$render->invoke($r,'home',$build->invoke($r,'home',[]));$home=ob_get_
 docs_ok(strpos($home,'yby-docs-hero')!==false&&strpos($home,'yby-docs-document-v2')===false,'native hub layout unchanged');
 $_GET['q']='Sibling';$_GET['docs_scope']='payment';$search=$build->invoke($r,'home',[]);unset($_GET['q'],$_GET['docs_scope']);
 docs_ok(count($search['docs'])===1&&(int)$search['docs'][0]->ID===$other,'real scoped category search');
-echo "PASS native Docs route and article contract in actual WordPress\n";
+$all_terms=get_terms(['taxonomy'=>'doc_category','hide_empty'=>false]);$n=1;
+foreach($all_terms as $cat)update_term_meta($cat->term_id,'doc_category_order',$n++);
+for($i=0;$i<3;$i++)wp_insert_post(['post_type'=>'docs','post_status'=>'publish','post_title'=>'Synthetic Recent '.$i]);
+$data=$build->invoke($r,'home',[]);
+$actual_orders=array_map(static function($t){return (int)get_term_meta($t->term_id,'doc_category_order',true);},$data['categories']);$sorted=$actual_orders;sort($sorted);
+docs_ok($actual_orders===$sorted,'home honors actual category editorial order');
+docs_ok(count($data['recent'])>=7&&!in_array($draft,array_map(static function($x){return $x->ID;},$data['recent']),true),'native recent list excludes drafts');
+ob_start();$render->invoke($r,'home',$data);$h=ob_get_clean();
+docs_ok(strpos($h,'yby-docs-home-hero')!==false&&strpos($h,'yby-docs-home-grid')!==false&&strpos($h,'Recent activity')!==false&&strpos($h,'data-yby-docs-more')!==false&&strpos($h,'data-yby-docs-extra hidden')!==false,'approved native hub with real recent toggle');
+docs_ok(strpos($h,'yby-docs-document-v2')===false,'native homepage does not alter article view');
+echo "PASS native Docs route, article and homepage contract in actual WordPress\n";
