@@ -272,20 +272,7 @@ class YBY_Docs_OS_Admin {
 		);
 	}
 	protected function legacy_related_ids( $post_id ) {
-		$raw = get_post_meta( $post_id, '_betterdocs_related_articles', true );
-		$ids = array();
-		if ( is_array( $raw ) ) {
-			foreach ( $raw as $entry ) {
-				if ( is_numeric( $entry ) ) { $ids[] = absint( $entry ); continue; }
-				$decoded = is_string( $entry ) ? json_decode( $entry, true ) : null;
-				if ( ! is_array( $decoded ) || empty( $decoded['selectedDocs'] ) ) { continue; }
-				foreach ( $decoded['selectedDocs'] as $selected ) {
-					$value = isset( $selected['value'] ) ? $selected['value'] : 0;
-					if ( is_numeric( $value ) ) { $ids[] = absint( $value ); }
-				}
-			}
-		}
-		return array_values( array_unique( array_filter( $ids ) ) );
+		return YBY_Docs_Native_Data::related_ids( $post_id );
 	}
 
 	public static function settings_defaults() {
@@ -343,8 +330,8 @@ class YBY_Docs_OS_Admin {
 			static function ( $term ) use ( $parent ) { return (int) $term->parent === (int) $parent; }
 		) );
 		usort( $children, static function ( $a, $b ) {
-			$ao = (int) get_term_meta( $a->term_id, 'doc_category_order', true );
-			$bo = (int) get_term_meta( $b->term_id, 'doc_category_order', true );
+			$ao = (int) YBY_Docs_Native_Data::category_order( $a->term_id );
+			$bo = (int) YBY_Docs_Native_Data::category_order( $b->term_id );
 			if ( $ao === $bo ) { return strcasecmp( $a->name, $b->name ); }
 			return $ao <=> $bo;
 		} );
@@ -379,7 +366,7 @@ class YBY_Docs_OS_Admin {
 			$term_id = (int) $result['term_id'];
 			$cover = esc_url_raw( wp_unslash( $_POST['category_cover_url'] ?? '' ) );
 			update_term_meta( $term_id, 'yby_docs_category_cover_url', $cover );
-			if ( ! get_term_meta( $term_id, 'doc_category_order', true ) ) { update_term_meta( $term_id, 'doc_category_order', 999 ); }
+			if ( ! is_numeric( YBY_Docs_Native_Data::category_order( $term_id ) ) ) { YBY_Docs_Native_Data::set_category_order( $term_id, 999 ); }
 			$this->redirect_directory( $term_id, 1 );
 		}
 		if ( 'order' === $action ) {
@@ -387,7 +374,7 @@ class YBY_Docs_OS_Admin {
 			$ids = array_values( array_filter( array_map( 'absint', explode( ',', $raw ) ) ) );
 			foreach ( $ids as $index => $term_id ) {
 				if ( term_exists( $term_id, 'doc_category' ) ) {
-					update_term_meta( $term_id, 'doc_category_order', $index + 1 );
+					YBY_Docs_Native_Data::set_category_order( $term_id, $index + 1 );
 				}
 			}
 			$this->redirect_directory( 0, 1 );
@@ -407,7 +394,7 @@ class YBY_Docs_OS_Admin {
 		}
 		if ( isset( $_POST['yby_docs_settings_submit'] ) ) { $this->save_settings_request(); }
 		$tab = sanitize_key( wp_unslash( $_GET['tab'] ?? 'basic' ) );
-		$allowed = array( 'basic', 'directory', 'r2', 'seo', 'display', 'advanced' );
+		$allowed = array( 'basic', 'directory', 'r2', 'seo', 'display', 'advanced', 'history' );
 		if ( ! in_array( $tab, $allowed, true ) ) { $tab = 'basic'; }
 		$credentials = get_option( 'advmo_credentials', array() );
 		$r2 = isset( $credentials['cloudflare_r2'] ) && is_array( $credentials['cloudflare_r2'] ) ? $credentials['cloudflare_r2'] : array();
@@ -418,12 +405,27 @@ class YBY_Docs_OS_Admin {
 			'canonical_enabled' => (bool) get_option( YBY_Docs_Runtime::CANONICAL_OPTION, false ),
 			'production_gate' => YBY_Docs_Runtime::production_gate_status(),
 			'production_manage_allowed' => YBY_Docs_Runtime::can_manage_production_takeover(),
+			'native_inventory' => 'history' === $tab ? YBY_Docs_Native_Data::inventory() : array(),
+			'native_history' => 'history' === $tab ? YBY_Docs_Native_Data::history( 90 ) : array(),
+			'cleanup_inventory' => 'history' === $tab && isset( $_GET['docs_cleanup_inventory'] ) && YBY_Docs_Runtime::can_manage_production_takeover() ? YBY_Docs_Native_Data::cleanup_inventory() : array(),
 			'r2' => $r2,
 		);
 		$this->render_workbench( self::SETTINGS_PAGE_SLUG, 'Docs OS', 'docs-os-settings.php', $data );
 	}
 	protected function save_settings_request() {
 		check_admin_referer( 'yby_docs_settings_save', 'yby_docs_settings_nonce' );
+		if ( isset( $_POST['docs_native_data_action'] ) ) {
+			if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || ! YBY_Docs_Runtime::can_manage_production_takeover() || ! isset( $_POST['docs_native_data_confirm'] ) || '1' !== $_POST['docs_native_data_confirm'] ) {
+				wp_die( esc_html__( 'Explicit administrator confirmation is required.', 'yby-core' ), '', array( 'response' => 403, 'back_link' => true ) );
+			}
+			$action = sanitize_key( wp_unslash( $_POST['docs_native_data_action'] ) );
+			if ( 'migrate' === $action ) { $result = YBY_Docs_Native_Data::migrate(); }
+			elseif ( 'fallback' === $action ) { YBY_Docs_Native_Data::reset_read_state(); $result = true; }
+			else { $result = new WP_Error( 'docs_native_invalid_action', __( 'Unknown Docs data action.', 'yby-core' ) ); }
+			if ( is_wp_error( $result ) ) { wp_die( esc_html( $result->get_error_message() ), '', array( 'response' => 403, 'back_link' => true ) ); }
+			wp_safe_redirect( add_query_arg( array( 'page' => self::SETTINGS_PAGE_SLUG, 'tab' => 'history', 'saved' => 1 ), admin_url( 'admin.php' ) ) );
+			exit;
+		}
 		if ( isset( $_POST['docs_production_action'] ) ) {
 			$action = sanitize_key( wp_unslash( $_POST['docs_production_action'] ) );
 			$nonce = sanitize_text_field( wp_unslash( $_POST['yby_docs_settings_nonce'] ?? '' ) );
@@ -527,21 +529,7 @@ class YBY_Docs_OS_Admin {
 	}
 
 	protected function analytics_trend() {
-		global $wpdb;
-		$table = $wpdb->prefix . 'betterdocs_analytics';
-		$start = gmdate( 'Y-m-d', strtotime( '-6 days', current_time( 'timestamp', true ) ) );
-		$query = 'SEL' . 'ECT a.created_at, SUM(a.unique_visit) visits FROM ' . $table .
-			' a INNER JOIN ' . $wpdb->posts . ' p ON p.ID = a.post_id WHERE p.post_type = %s AND a.created_at >= %s GROUP BY a.created_at ORDER BY a.created_at ASC';
-		$rows = $wpdb->get_results( $wpdb->prepare( $query, 'docs', $start ) );
-		if ( ! is_array( $rows ) ) { return array(); }
-		$map = array();
-		foreach ( $rows as $row ) { $map[ $row->created_at ] = (int) $row->visits; }
-		$out = array();
-		for ( $i = 6; $i >= 0; $i-- ) {
-			$date = gmdate( 'Y-m-d', strtotime( '-' . $i . ' days', current_time( 'timestamp', true ) ) );
-			$out[] = array( 'date' => $date, 'label' => gmdate( 'm/d', strtotime( $date ) ), 'visits' => $map[ $date ] ?? 0 );
-		}
-		return $out;
+		return YBY_Docs_Native_Data::history( 7 )['rows'];
 	}
 
 	protected function broken_asset_count() {

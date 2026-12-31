@@ -91,6 +91,7 @@ require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-update-verifier.php';
 require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-update-backup.php';
 require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-updater.php';
 require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-update-control.php';
+require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-docs-native-data.php';
 require_once YBY_CORE_PLUGIN_DIR . 'inc/class-yby-docs-runtime.php';
 require_once YBY_CORE_PLUGIN_DIR . 'admin/class-yby-admin.php';
 require_once YBY_CORE_PLUGIN_DIR . 'admin/class-yby-content-admin.php';

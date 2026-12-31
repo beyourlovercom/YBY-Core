@@ -1,3 +1,8 @@
+## v2.3.22 - 2026-12-31 (signed native data migration candidate)
+
+- Docs-only read-only inventory and explicit idempotent migration of missing native related article IDs, category order and historical aggregate statistics. Existing native values preserved, conflicts reported, no legacy data deletion; verified read-source marker and rollback.
+- Native history view replaces old BetterDocs analytics link. No new data capture, no URL/visual/SEO/Analytics policy change.
+
 ## v2.3.21 - 2026-12-31 (signed manual-install candidate)
 
 - Docs-only production takeover authorization in existing Advanced settings. Explicit, site-bound, default OFF, administrator capability/POST/nonce, blocked by active BetterDocs or explicit server denial. Revocation clears canonical and takeover grant.

@@ -21,7 +21,8 @@ $assert( false !== strpos( $admin, 'sanitize_editor_html' ) && false !== strpos(
 foreach ( array( '分类结构', '拖拽排序', '分类封面图', '前台预览' ) as $label ) {
 	$assert( false !== strpos( $directory, $label ), 'missing Directory UI: ' . $label );
 }
-$assert( false !== strpos( $admin, 'doc_category_order' ), 'BetterDocs category order bridge missing' );
+$native_data = file_get_contents( dirname( __DIR__ ) . '/inc/class-yby-docs-native-data.php' );
+$assert( false !== strpos( $native_data, 'doc_category_order' ) && false !== strpos( $admin, 'YBY_Docs_Native_Data::category_order' ), 'BetterDocs category order bridge missing' );
 $assert( false !== strpos( $js, 'data-yby-category-tree' ) && false !== strpos( $js, 'dragstart' ), 'Directory drag behavior missing' );
 foreach ( array( '基础设置', '目录设置', 'R2 设置', 'SEO & 结构化数据', '显示设置', '高级' ) as $label ) {
 	$assert( false !== strpos( $settings, $label ), 'missing Settings tab: ' . $label );

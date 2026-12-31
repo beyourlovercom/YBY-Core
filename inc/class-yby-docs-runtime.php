@@ -262,8 +262,9 @@ class YBY_Docs_Runtime {
 	}
 
 	public static function on_legacy_plugin_activated( $plugin ) {
-		if ( in_array( $plugin, array( 'betterdocs/betterdocs.php', 'betterdocs-pro/betterdocs-pro.php' ), true ) && false !== get_option( self::PRODUCTION_GRANT_OPTION, false ) ) {
-			self::revoke_production_grant( true );
+		if ( in_array( $plugin, array( 'betterdocs/betterdocs.php', 'betterdocs-pro/betterdocs-pro.php' ), true ) ) {
+			if ( false !== get_option( self::PRODUCTION_GRANT_OPTION, false ) ) { self::revoke_production_grant( true ); }
+			YBY_Docs_Native_Data::reset_read_state();
 		}
 	}
 
@@ -391,7 +392,7 @@ class YBY_Docs_Runtime {
 			// Preserve the actual editorial category ordering where every category has one.
 			$orders = array();
 			foreach ( $data['categories'] as $term ) {
-				$value = get_term_meta( $term->term_id, 'doc_category_order', true );
+				$value = YBY_Docs_Native_Data::category_order( $term->term_id );
 				if ( is_numeric( $value ) ) { $orders[ $term->term_id ] = (int) $value; }
 			}
 			$ordered = count( $orders ) === count( $data['categories'] );
@@ -455,23 +456,7 @@ class YBY_Docs_Runtime {
 	}
 
 	protected function related_docs( $post ) {
-		$ids = get_post_meta( $post->ID, 'yby_docs_related_ids', true );
-		$ids = is_array( $ids ) ? array_values( array_unique( array_filter( array_map( 'absint', $ids ) ) ) ) : array();
-		if ( $ids ) { return get_posts( array( 'post_type' => $this->post_type(), 'post_status' => 'publish', 'post__in' => $ids, 'orderby' => 'post__in', 'numberposts' => 6 ) ); }
-		$raw = get_post_meta( $post->ID, $this->related_meta_key(), true );
-		$ids = array();
-		if ( is_array( $raw ) ) {
-			foreach ( $raw as $entry ) {
-				if ( is_numeric( $entry ) ) { $ids[] = absint( $entry ); continue; }
-				$decoded = is_string( $entry ) ? json_decode( $entry, true ) : null;
-				if ( ! is_array( $decoded ) || empty( $decoded['selectedDocs'] ) ) { continue; }
-				foreach ( $decoded['selectedDocs'] as $selected ) {
-					$value = isset( $selected['value'] ) ? $selected['value'] : 0;
-					if ( is_numeric( $value ) ) { $ids[] = absint( $value ); }
-				}
-			}
-		}
-		$ids = array_values( array_unique( array_filter( $ids ) ) );
+		$ids = YBY_Docs_Native_Data::related_ids( $post->ID, $this->related_meta_key() );
 		if ( $ids ) { return get_posts( array( 'post_type' => $this->post_type(), 'post_status' => 'publish', 'post__in' => $ids, 'orderby' => 'post__in', 'numberposts' => 6 ) ); }
 		$terms = wp_get_post_terms( $post->ID, 'doc_category', array( 'fields' => 'ids' ) );
 		if ( ! $terms ) { return array(); }
