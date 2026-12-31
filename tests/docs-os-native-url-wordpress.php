@@ -4,10 +4,10 @@ if (!defined('ABSPATH') || getenv('ANDY_P0_SYNTHETIC_DB')!=='1') throw new Runti
 require_once YBY_CORE_PLUGIN_DIR.'inc/class-yby-docs-runtime.php';
 function docs_ok($ok,$msg){if(!$ok)throw new RuntimeException($msg);echo "PASS $msg\n";}
 add_filter('home_url',static function($url){return preg_replace('#^https?://[^/]+#','https://local.beyourlover.com',$url);},999);
+global $wp_rewrite; $wp_rewrite->set_permalink_structure('/%postname%/');
 $r=new YBY_Docs_Runtime(); $r->register_content_model();
 docs_ok(post_type_exists('docs')&&taxonomy_exists('doc_category')&&taxonomy_exists('doc_tag'),'native model exists');
 docs_ok(get_post_type_object('docs')->cap->edit_posts==='edit_docs'&&get_taxonomy('doc_category')->cap->manage_terms==='manage_doc_terms','legacy capability model');
-global $wp_rewrite; $wp_rewrite->set_permalink_structure('/%postname%/');
 $parent=wp_insert_term('Synthetic Shipping','doc_category',['slug'=>'shipping']);
 $leaf=wp_insert_term('Synthetic Payment','doc_category',['slug'=>'payment','parent'=>$parent['term_id']]);
 $t=wp_insert_term('Synthetic Affiliate Link','doc_tag',['slug'=>'affiliate-link']);
