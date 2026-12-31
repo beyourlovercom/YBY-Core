@@ -1,3 +1,8 @@
+## v2.3.19 - 2026-12-31 (signed LOCAL test candidate)
+
+- Native document-only Help Center article layout: shared search with real category scope, hierarchical sibling navigation, compact title and reading toolbar, local-only speech where available, copy/print/share and adjacent links.
+- Existing Help Center landing page, URLs, article contents, schema and all unrelated consent modules preserved. No new analytics or feedback capture.
+
 ## v2.3.18 - 2026-12-31 (signed LOCAL test candidate)
 
 - Native Docs fallback URL parity with BetterDocs: leaf-category articles, hierarchical category archives, tags, verified exact BYL aliases and genuine 404. Existing data and authority preserved.
