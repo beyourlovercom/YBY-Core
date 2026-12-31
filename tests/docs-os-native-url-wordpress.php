@@ -17,10 +17,10 @@ $flat=wp_insert_post(['import_id'=>34774,'post_type'=>'docs','post_status'=>'pub
 $uncat=wp_insert_post(['import_id'=>14582,'post_type'=>'docs','post_status'=>'publish','post_title'=>'Synthetic affiliate','post_name'=>'affiliate-guide']);
 $draft=wp_insert_post(['post_type'=>'docs','post_status'=>'draft','post_title'=>'Synthetic draft','post_name'=>'shipping-info']);
 docs_ok($categorized>0&&$flat===34774&&$uncat===14582&&$draft>0,'synthetic exact legacy IDs');
-wp_set_object_terms($categorized,[$leaf['term_id']],'doc_category');
-wp_set_object_terms($categorized,[$t['term_id']],'doc_tag');
+wp_set_object_terms($categorized,[(int)$leaf['term_id']],'doc_category');
+wp_set_object_terms($categorized,[(int)$t['term_id']],'doc_tag');
 flush_rewrite_rules(false);
-docs_ok(get_permalink($categorized)==='https://local.beyourlover.com/docs/payment/payment-methods/','article uses leaf category');
+$actual=get_permalink($categorized);echo 'synthetic generated article URL: '.$actual."\n";docs_ok($actual==='https://local.beyourlover.com/docs/payment/payment-methods/','article uses leaf category');
 docs_ok(get_permalink($flat)==='https://local.beyourlover.com/docs/how-to-delete-my-account/','verified flat exception');
 docs_ok(get_permalink($uncat)==='https://local.beyourlover.com/docs/uncategorized/affiliate-guide/','uncategorized canonical');
 docs_ok(get_term_link((int)$leaf['term_id'],'doc_category')==='https://local.beyourlover.com/docs-category/shipping/payment/','nested category archive');
