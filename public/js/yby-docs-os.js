@@ -16,4 +16,5 @@ ready();synth.addEventListener('voiceschanged',ready);
 if(button){button.addEventListener('click',function(){if(playing){synth.cancel();playing=false;button.textContent='Listen';return;}var local=voice();if(!local){return;}var u=new SpeechSynthesisUtterance(entry.innerText);u.voice=local;u.lang=local.lang;u.onend=u.onerror=function(){playing=false;button.textContent='Listen';};playing=true;button.textContent='Stop';synth.speak(u);});window.addEventListener('pagehide',function(){if(playing){synth.cancel();}});}
 }
 }
-document.addEventListener('DOMContentLoaded',function(){buildToc();bindSearch();bindDocument();});})();
+function bindHomeActivity(){var b=document.querySelector('[data-yby-docs-more]');if(!b){return;}var rows=document.querySelectorAll('[data-yby-docs-extra]');b.hidden=false;b.addEventListener('click',function(){var expanded=b.getAttribute('aria-expanded')!=='true';rows.forEach(function(row){row.hidden=!expanded;});b.setAttribute('aria-expanded',String(expanded));b.textContent=expanded?b.dataset.less:b.dataset.more;});}
+document.addEventListener('DOMContentLoaded',function(){buildToc();bindSearch();bindDocument();bindHomeActivity();});})();

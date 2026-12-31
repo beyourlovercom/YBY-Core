@@ -1,3 +1,8 @@
+## v2.3.20 - 2026-12-31 (signed LOCAL test candidate)
+
+- Native Help Center homepage aligned to owner-approved preview: hero search, dynamic ordered category cards, real recent activity and accessible See more.
+- Preserve all original article routes, original v2.3.19 document view, records, taxonomy, Analytics and platform behavior.
+
 ## v2.3.19 - 2026-12-31 (signed LOCAL test candidate)
 
 - Native document-only Help Center article layout: shared search with real category scope, hierarchical sibling navigation, compact title and reading toolbar, local-only speech where available, copy/print/share and adjacent links.
