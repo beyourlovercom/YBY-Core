@@ -13,6 +13,8 @@ class YBY_Docs_Runtime {
 			'post_type' => 'docs',
 			'taxonomy' => 'doc_category',
 			'base_path' => 'docs',
+			'category_base' => 'docs-category',
+			'tag_base' => 'docs-tag',
 			'related_meta_key' => '_betterdocs_related_articles',
 		);
 		$contract = apply_filters( 'yby_docs_os_contract', $defaults );
@@ -23,10 +25,14 @@ class YBY_Docs_Runtime {
 	protected function taxonomy() { $c = $this->contract(); return sanitize_key( $c['taxonomy'] ); }
 	protected function related_meta_key() { $c = $this->contract(); return sanitize_key( $c['related_meta_key'] ); }
 
-	const CONTENT_MODEL_VERSION = '1';
+	const CONTENT_MODEL_VERSION = '2';
 	const CONTENT_MODEL_OPTION = 'yby_docs_os_content_model_version';
 
+	protected function native_model_owner() { return ! function_exists( 'betterdocs' ); }
+
 	public function register_content_model() {
+		// BetterDocs owns its model until explicitly retired.
+		if ( ! $this->native_model_owner() ) { return; }
 		$contract = $this->contract();
 		$post_type = $this->post_type();
 		$taxonomy = $this->taxonomy();
@@ -48,9 +54,11 @@ class YBY_Docs_Runtime {
 					'show_ui' => true,
 					'show_in_menu' => false,
 					'show_in_rest' => true,
-					'has_archive' => 'docs',
+					'has_archive' => trim( $contract['base_path'], '/' ),
+					'capability_type' => array( 'doc', 'docs' ),
+					'map_meta_cap' => true,
 					'rewrite' => array( 'slug' => trim( $contract['base_path'], '/' ), 'with_front' => false ),
-					'supports' => array( 'title', 'editor', 'author', 'thumbnail', 'excerpt', 'revisions', 'custom-fields' ),
+					'supports' => array( 'title', 'editor', 'author', 'thumbnail', 'excerpt', 'revisions', 'custom-fields', 'comments' ),
 				)
 			);
 		}
@@ -65,7 +73,8 @@ class YBY_Docs_Runtime {
 					'show_ui' => true,
 					'show_in_rest' => true,
 					'hierarchical' => true,
-					'rewrite' => array( 'slug' => trim( $contract['base_path'], '/' ) . '/category', 'with_front' => false ),
+					'rewrite' => array( 'slug' => trim( $contract['category_base'], '/' ), 'with_front' => false, 'hierarchical' => true ),
+					'capabilities' => array( 'manage_terms' => 'manage_doc_terms', 'edit_terms' => 'edit_doc_terms', 'delete_terms' => 'delete_doc_terms', 'assign_terms' => 'edit_docs' ),
 				)
 			);
 		}
@@ -79,15 +88,80 @@ class YBY_Docs_Runtime {
 					'public' => true,
 					'show_ui' => true,
 					'show_in_rest' => true,
-					'hierarchical' => false,
-					'rewrite' => array( 'slug' => trim( $contract['base_path'], '/' ) . '/tag', 'with_front' => false ),
+					'hierarchical' => true,
+					'rewrite' => array( 'slug' => trim( $contract['tag_base'], '/' ), 'with_front' => false ),
+					'capabilities' => array( 'manage_terms' => 'manage_doc_terms', 'edit_terms' => 'edit_doc_terms', 'delete_terms' => 'delete_doc_terms', 'assign_terms' => 'edit_docs' ),
 				)
 			);
 		}
+
+		// BYL has one verified pre-existing Glossary archive. No broad /wiki/ rewrite.
+		if ( $this->legacy_byl_site() && ! taxonomy_exists( 'glossaries' ) ) {
+			register_taxonomy( 'glossaries', array( $post_type ), array(
+				'labels' => array( 'name' => __( 'Glossary', 'yby-core' ) ),
+				'public' => true, 'show_ui' => false, 'show_in_rest' => true,
+				'hierarchical' => false, 'query_var' => true, 'rewrite' => false,
+				'capabilities' => array( 'manage_terms' => 'manage_doc_terms', 'edit_terms' => 'edit_doc_terms', 'delete_terms' => 'delete_doc_terms', 'assign_terms' => 'edit_docs' ),
+			) );
+		}
+		if ( $this->legacy_byl_site() ) {
+			$glossary = get_term_by( 'id', 865, 'glossaries' );
+			if ( $glossary instanceof WP_Term && 'affiliate' === $glossary->slug ) {
+				add_rewrite_rule( '^wiki/affiliate/?$', 'index.php?glossaries=affiliate', 'top' );
+				add_filter( 'term_link', array( $this, 'native_glossary_link' ), 20, 3 );
+			}
+		}
+		$base = preg_quote( trim( $contract['base_path'], '/' ), '#' );
+		add_rewrite_rule( '^' . $base . '/([^/]+)/([^/]+)/?$', 'index.php?post_type=' . $post_type . '&name=$matches[2]', 'top' );
+		add_filter( 'post_type_link', array( $this, 'native_doc_link' ), 20, 3 );
+		add_action( 'template_redirect', array( $this, 'validate_native_doc_route' ), 0 );
+	}
+
+	protected function legacy_byl_site() {
+		$host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+		return in_array( $host, array( 'beyourlover.com', 'www.beyourlover.com', 'local.beyourlover.com' ), true );
+	}
+
+	public function native_glossary_link( $url, $term, $taxonomy ) {
+		if ( $this->native_model_owner() && $this->legacy_byl_site() && 'glossaries' === $taxonomy && $term instanceof WP_Term && 865 === (int) $term->term_id && 'affiliate' === $term->slug ) { return home_url( '/wiki/affiliate/' ); }
+		return $url;
+	}
+
+	public function native_doc_link( $url, $post, $leavename = false ) {
+		if ( ! $this->native_model_owner() || ! $post instanceof WP_Post || $this->post_type() !== $post->post_type || 'publish' !== $post->post_status || $leavename ) { return $url; }
+		$terms = wp_get_object_terms( $post->ID, $this->taxonomy() );
+		if ( is_wp_error( $terms ) ) { return $url; }
+		$category = is_array( $terms ) && ! empty( $terms ) && isset( $terms[0]->slug ) ? $terms[0]->slug : 'uncategorized';
+		if ( $this->legacy_byl_site() && 34774 === (int) $post->ID && 'how-to-delete-my-account' === $post->post_name && 'uncategorized' === $category ) { $category = ''; }
+		$path = trim( $this->contract()['base_path'], '/' ) . '/' . ( '' !== $category ? $category . '/' : '' ) . $post->post_name . '/';
+		return home_url( '/' . $path );
+	}
+
+	public function validate_native_doc_route() {
+		if ( ! $this->native_model_owner() || ( is_preview() && is_singular( $this->post_type() ) && current_user_can( 'edit_post', get_queried_object_id() ) ) ) { return; }
+		$path = trim( (string) wp_parse_url( isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '', PHP_URL_PATH ), '/' );
+		$base = trim( $this->contract()['base_path'], '/' );
+		$prefix = $base . '/';
+		if ( 0 !== strpos( $path, $prefix ) || ! preg_match( '#^[^/]+(?:/[^/]+)?$#D', substr( $path, strlen( $prefix ) ) ) ) { return; }
+		if ( is_singular( $this->post_type() ) ) {
+			$post = get_queried_object();
+			$canonical = $this->native_doc_link( get_permalink( $post ), $post );
+			$expected = trim( (string) wp_parse_url( $canonical, PHP_URL_PATH ), '/' );
+			if ( $post instanceof WP_Post && 'publish' === $post->post_status && $path === $expected ) { return; }
+			if ( $post instanceof WP_Post && 'publish' === $post->post_status && $this->legacy_byl_site() &&
+				( ( 14582 === (int) $post->ID && 'affiliate-guide' === $post->post_name && $path === $base . '/affiliate-guide' && $expected === $base . '/uncategorized/affiliate-guide' ) ||
+				  ( 34774 === (int) $post->ID && 'how-to-delete-my-account' === $post->post_name && $path === $base . '/uncategorized/how-to-delete-my-account' && $expected === $base . '/how-to-delete-my-account' ) ) ) {
+				wp_safe_redirect( $canonical, 301, 'Andy Docs' ); exit;
+			}
+		}
+		global $wp_query;
+		if ( $wp_query instanceof WP_Query ) { $wp_query->set_404(); }
+		status_header( 404 ); nocache_headers();
+		remove_action( 'template_redirect', 'redirect_canonical' );
 	}
 
 	public function maybe_flush_content_model_rewrite_rules() {
-		if ( self::CONTENT_MODEL_VERSION === (string) get_option( self::CONTENT_MODEL_OPTION, '' ) ) { return; }
+		if ( ! $this->native_model_owner() || self::CONTENT_MODEL_VERSION === (string) get_option( self::CONTENT_MODEL_OPTION, '' ) ) { return; }
 		$this->register_content_model();
 		flush_rewrite_rules( false );
 		update_option( self::CONTENT_MODEL_OPTION, self::CONTENT_MODEL_VERSION, false );
@@ -126,7 +200,7 @@ class YBY_Docs_Runtime {
 
 	public function is_canonical_request() {
 		if ( ! $this->canonical_enabled() ) { return false; }
-		if ( is_singular( $this->post_type() ) || is_tax( $this->taxonomy() ) || is_post_type_archive( $this->post_type() ) ) { return true; }
+		if ( is_singular( $this->post_type() ) || is_tax( $this->taxonomy() ) || is_tax( 'doc_tag' ) || ( $this->native_model_owner() && $this->legacy_byl_site() && is_tax( 'glossaries', 'affiliate' ) ) || is_post_type_archive( $this->post_type() ) ) { return true; }
 		$path = trim( (string) wp_parse_url( isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '', PHP_URL_PATH ), '/' );
 		$contract = $this->contract();
 		return trim( $contract['base_path'], '/' ) === $path;
@@ -148,10 +222,11 @@ class YBY_Docs_Runtime {
 			$surface = 'document';
 			$context['doc_id'] = get_queried_object_id();
 			$context['allow_unpublished'] = is_preview() && current_user_can( 'edit_post', $context['doc_id'] );
-		} elseif ( is_tax( $this->taxonomy() ) ) {
+		} elseif ( is_tax( $this->taxonomy() ) || is_tax( 'doc_tag' ) || ( $this->native_model_owner() && $this->legacy_byl_site() && is_tax( 'glossaries', 'affiliate' ) ) ) {
 			$surface = 'category';
 			$term = get_queried_object();
 			$context['doc_category'] = $term && isset( $term->slug ) ? $term->slug : '';
+			$context['doc_taxonomy'] = $term && isset( $term->taxonomy ) && in_array( $term->taxonomy, array( 'doc_tag', 'glossaries' ), true ) ? $term->taxonomy : $this->taxonomy();
 		} else {
 			$surface = 'home';
 		}
@@ -243,11 +318,12 @@ class YBY_Docs_Runtime {
 		}
 		if ( 'category' === $surface ) {
 			$slug = sanitize_title( isset( $context['doc_category'] ) ? $context['doc_category'] : ( isset( $_GET['doc_category'] ) ? wp_unslash( $_GET['doc_category'] ) : '' ) );
-			$term = $slug ? get_term_by( 'slug', $slug, $this->taxonomy() ) : false;
+			$taxonomy = isset( $context['doc_taxonomy'] ) && in_array( $context['doc_taxonomy'], array( 'doc_tag', 'glossaries' ), true ) ? $context['doc_taxonomy'] : $this->taxonomy();
+			$term = $slug ? get_term_by( 'slug', $slug, $taxonomy ) : false;
 			$data['term'] = $term;
 			$data['title'] = $term ? $term->name : __( 'Docs Category', 'yby-core' );
 			$args = array( 'post_type' => $this->post_type(), 'post_status' => 'publish', 'numberposts' => -1, 'orderby' => 'title', 'order' => 'ASC' );
-			if ( $term ) { $args['tax_query'] = array( array( 'taxonomy' => $this->taxonomy(), 'field' => 'term_id', 'terms' => $term->term_id ) ); }
+			if ( $term ) { $args['tax_query'] = array( array( 'taxonomy' => $taxonomy, 'field' => 'term_id', 'terms' => $term->term_id ) ); }
 			if ( '' !== $query ) { $args['s'] = $query; }
 			$data['docs'] = $term ? get_posts( $args ) : array();
 			return $data;

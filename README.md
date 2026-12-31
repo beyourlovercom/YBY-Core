@@ -2,6 +2,13 @@
 
 Andy Core is the shared WordPress foundation plugin for managed websites.
 
+## v2.3.18 LOCAL signed test candidate (2026-12-31)
+
+- Product version: `2.3.18` (native Docs URL compatibility).
+- Database version: `1.5.0`; Updater compatibility database version: `1.4.0`.
+- Existing docs IDs, statuses, terms, metadata and media stay in place. Native fallback preserves BetterDocs article/category/tag URLs, exact verified BYL exceptions, and does not double-register when BetterDocs is active.
+- No automatic Stable/WWW deployment, no analytics changes.
+
 ## v2.3.17 signed manual-install candidate (2026-12-30)
 
 - Product version: `2.3.17` (CookieConsent V3 independent 18+ self-declaration).
