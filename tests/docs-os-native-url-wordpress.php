@@ -26,9 +26,7 @@ docs_ok(get_permalink($uncat)==='https://local.beyourlover.com/docs/uncategorize
 docs_ok(get_term_link((int)$leaf['term_id'],'doc_category')==='https://local.beyourlover.com/docs-category/shipping/payment/','nested category archive');
 docs_ok(get_term_link((int)$t['term_id'],'doc_tag')==='https://local.beyourlover.com/docs-tag/affiliate-link/','tag archive');
 $rules=get_option('rewrite_rules');docs_ok(isset($rules['^docs/([^/]+)/([^/]+)/?$'])&&strpos($rules['^docs/([^/]+)/([^/]+)/?$'],'post_type=docs')!==false,'precise native article rule');
-docs_ok(taxonomy_exists('glossaries')&&!isset($rules['^wiki/([^/]+)/?,'draft status unchanged');
-echo "PASS native Docs route contract in actual WordPress\n";
-]),'glossary model with no broad rewrite');
+docs_ok(taxonomy_exists('glossaries')&&!isset($rules['^wiki/([^/]+)/?$']),'glossary model with no broad rewrite');
 $g=new WP_Term((object)['term_id'=>865,'slug'=>'affiliate','taxonomy'=>'glossaries']);docs_ok($r->native_glossary_link('https://fixture.invalid/?glossaries=affiliate',$g,'glossaries')==='https://local.beyourlover.com/wiki/affiliate/','exact glossary link only');
 docs_ok(get_post_status($draft)==='draft','draft status unchanged');
 echo "PASS native Docs route contract in actual WordPress\n";
