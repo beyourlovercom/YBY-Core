@@ -157,7 +157,24 @@ class YBY_Docs_Native_Data {
 
 	protected static function create_analytics_table() {
 		global $wpdb; $table = self::table( true );
-		if ( self::table_exists( $table ) ) { return self::columns_valid( $table ); }
+		if ( self::table_exists( $table ) ) {
+			if ( ! self::columns_valid( $table ) ) { return false; }
+			// The earliest LOCAL candidate added a composite UNIQUE index. Older
+			// BetterDocs schemas can legitimately contain duplicate post/date rows.
+			// Preserve the original legacy ID as the sole unique identity.
+			$columns = $wpdb->get_col( 'SHOW COLUMNS FROM ' . $table );
+			$indexes = $wpdb->get_results( 'SHOW INDEX FROM ' . $table, ARRAY_A );
+			if ( ! is_array( $indexes ) || count( (array) $columns ) !== 8 ) { return false; }
+			$pair = array_values( array_filter( $indexes, static function ( $row ) { return 'post_created' === $row['Key_name']; } ) );
+			if ( $pair ) {
+				usort( $pair, static function ( $a, $b ) { return (int) $a['Seq_in_index'] <=> (int) $b['Seq_in_index']; } );
+				if ( array_column( $pair, 'Column_name' ) !== array( 'post_id', 'created_at' ) ) { return false; }
+				if ( 0 === (int) $pair[0]['Non_unique'] ) {
+					if ( false === $wpdb->query( "ALTER TABLE {$table} DROP INDEX post_created, ADD KEY post_created (post_id,created_at)" ) ) { return false; }
+				}
+			}
+			return true;
+		}
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		$collate = $wpdb->get_charset_collate();
 		dbDelta( "CREATE TABLE {$table} (
@@ -170,7 +187,7 @@ class YBY_Docs_Native_Data {
 			normal bigint NOT NULL DEFAULT 0,
 			created_at date NOT NULL,
 			PRIMARY KEY  (id),
-			UNIQUE KEY post_created (post_id,created_at),
+			KEY post_created (post_id,created_at),
 			KEY created_at (created_at)
 		) {$collate};" );
 		return self::columns_valid( $table );

@@ -17,20 +17,24 @@ $t1=(int)$t1['term_id'];$t2=(int)$t2['term_id'];
 update_term_meta($t1,'doc_category_order',0);update_term_meta($t2,'doc_category_order',7);update_term_meta($t2,'yby_docs_category_order_v1',19);
 $legacy=$wpdb->prefix.'betterdocs_analytics';$native=$wpdb->prefix.'yby_docs_analytics_daily';
 native_data_ok($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($legacy)))!==$legacy,'disposable legacy fixture table absent');
-$wpdb->query("CREATE TABLE {$legacy} (id bigint NOT NULL PRIMARY KEY,post_id bigint NOT NULL,impressions bigint NOT NULL,unique_visit bigint NOT NULL,happy bigint NOT NULL,sad bigint NOT NULL,normal bigint NOT NULL,created_at date NOT NULL,UNIQUE KEY post_created(post_id,created_at))");
+$wpdb->query("CREATE TABLE {$legacy} (id bigint NOT NULL PRIMARY KEY,post_id bigint NOT NULL,impressions bigint NOT NULL,unique_visit bigint NOT NULL,happy bigint NOT NULL,sad bigint NOT NULL,normal bigint NOT NULL,created_at date NOT NULL,KEY post_created(post_id,created_at))");
 $date=gmdate('Y-m-d');$other=wp_insert_post(['post_type'=>'post','post_status'=>'publish','post_title'=>'Not Docs']);
-foreach([[1,$a,12,11,1,2,3,$date],[2,$b,22,20,4,5,6,$date],[3,$other,99,98,9,9,9,$date]] as $row){$wpdb->query($wpdb->prepare("INSERT INTO {$legacy} VALUES (%d,%d,%d,%d,%d,%d,%d,%s)",...$row));}
+foreach([[1,$a,12,11,1,2,3,$date],[2,$b,22,20,4,5,6,$date],[3,$other,99,98,9,9,9,$date],[4,$a,2,2,0,0,0,$date]] as $row){$wpdb->query($wpdb->prepare("INSERT INTO {$legacy} VALUES (%d,%d,%d,%d,%d,%d,%d,%s)",...$row));}
 $before=YBY_Docs_Native_Data::inventory();
-native_data_ok($before['related']['copyable']>=1&&$before['related']['conflicts']>=1&&$before['analytics']['legacy']['row_count']===2&&$before['analytics']['non_docs_rows']===1,'read-only dry run identifies exact sources and conflict');
+native_data_ok($before['related']['copyable']>=1&&$before['related']['conflicts']>=1&&$before['analytics']['legacy']['row_count']===3&&$before['analytics']['non_docs_rows']===1,'read-only dry run identifies exact sources and conflict');
 native_data_ok(!metadata_exists('post',$a,'yby_docs_related_ids')&&$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($native)))!==$native,'dry run makes no native writes/table');
 native_data_ok(YBY_Docs_Native_Data::related_ids($a)===[$c,$b]&&(string)YBY_Docs_Native_Data::category_order($t1)==='0','original relation order and zero order');
 $blocked=static function($v){$v[]='betterdocs-pro/betterdocs-pro.php';return $v;};add_filter('option_active_plugins',$blocked);
 native_data_ok(is_wp_error(YBY_Docs_Native_Data::migrate()),'active legacy blocks migration');remove_filter('option_active_plugins',$blocked);
+// Reproduce the earlier candidate with the incorrect composite UNIQUE index.
+$wpdb->query("CREATE TABLE {$native} LIKE {$legacy}");
+$wpdb->query("ALTER TABLE {$native} DROP INDEX post_created, ADD UNIQUE KEY post_created(post_id,created_at)");
+$wpdb->query("INSERT INTO {$native} SELECT * FROM {$legacy} WHERE id=1");
 $after=YBY_Docs_Native_Data::migrate();
 native_data_ok(!is_wp_error($after)&&empty($after['state']['related_verified'])&&!empty($after['state']['order_verified'])&&!empty($after['state']['analytics_verified']),'conflict blocks related switch, other domains independently verified');
 native_data_ok(get_post_meta($a,'yby_docs_related_ids',true)===[$c,$b]&&get_post_meta($m,'yby_docs_related_ids',true)===[$c]&&get_post_meta($e,'yby_docs_related_ids',true)===[],'native missing copied ordered unique, existing manual and empty never overwritten');
 native_data_ok((string)get_term_meta($t1,'yby_docs_category_order_v1',true)==='0'&&(string)get_term_meta($t2,'yby_docs_category_order_v1',true)==='19','native order preserves zero and manual override');
-native_data_ok($after['analytics']['equivalent']&&$after['analytics']['legacy']['visits']===31&&$after['analytics']['native']['impressions']===34&&$after['analytics']['native']['happy']===5&&$after['analytics']['native']['sad']===7&&$after['analytics']['native']['normal']===9,'all eight historical fields and valid doc rows exact');
+native_data_ok($after['analytics']['equivalent']&&$after['analytics']['legacy']['visits']===33&&$after['analytics']['native']['impressions']===36&&$after['analytics']['native']['row_count']===3&&$after['analytics']['native']['happy']===5&&$after['analytics']['native']['sad']===7&&$after['analytics']['native']['normal']===9,'all eight historical fields including duplicate post/date legacy IDs exact');
 $again=YBY_Docs_Native_Data::migrate();
 native_data_ok($again['analytics']['native']===$after['analytics']['native']&&$again['related']['native_existing']===$after['related']['native_existing'],'idempotent no duplicates');
 delete_post_meta($e,'yby_docs_related_ids');$resolved=YBY_Docs_Native_Data::migrate();
@@ -43,6 +47,6 @@ $legacy_meta=get_post_meta($a,'_betterdocs_related_articles',true);delete_post_m
 native_data_ok(YBY_Docs_Native_Data::related_ids($a)===[$c,$b]&&(string)YBY_Docs_Native_Data::category_order($t1)==='0'&&YBY_Docs_Native_Data::history(7)['source']==='native_history','native reads independent of legacy in disposable fixture');
 $wpdb->query("RENAME TABLE {$hold} TO {$legacy}");update_post_meta($a,'_betterdocs_related_articles',$legacy_meta);update_term_meta($t1,'doc_category_order',0);
 YBY_Docs_Native_Data::reset_read_state();
-native_data_ok(YBY_Docs_Native_Data::history(7)['source']==='legacy_history'&&(int)$wpdb->get_var("SELECT COUNT(*) FROM {$legacy}")===3&&(int)$wpdb->get_var("SELECT COUNT(*) FROM {$native}")===2,'rollback falls back without deleting either data source');
+native_data_ok(YBY_Docs_Native_Data::history(7)['source']==='legacy_history'&&(int)$wpdb->get_var("SELECT COUNT(*) FROM {$legacy}")===4&&(int)$wpdb->get_var("SELECT COUNT(*) FROM {$native}")===3,'rollback falls back without deleting either data source');
 YBY_Module_Registry::save($enabled);
 echo "PASS native Docs dependency migration actual WordPress\n";
